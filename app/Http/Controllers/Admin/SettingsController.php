@@ -144,41 +144,57 @@ class SettingsController extends Controller
     public function updateProfile(Request $request)
     {
         $user = auth()->user();
-        
+        $redirectInput = $request->except(['current_password', 'new_password', 'new_password_confirmation']);
+
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email,' . $user->id,
             'phone' => 'nullable|string|max:15|regex:/^[0-9]{10}$/',
-            'current_password' => 'nullable|required_with:new_password',
-            'new_password' => 'nullable|min:8|confirmed|regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/',
+            'current_password' => 'nullable|required_with:new_password,new_password_confirmation',
+            'new_password' => [
+                'nullable',
+                'required_with:new_password_confirmation',
+                'string',
+                'min:8',
+                'max:64',
+                'confirmed',
+                'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d\s]).{8,64}$/',
+            ],
         ], [
+            'current_password.required_with' => 'Please enter your current password to change password.',
+            'new_password.required_with' => 'Please enter a new password.',
             'new_password.regex' => 'Password must contain at least one uppercase, one lowercase, one number and one special character.',
             'phone.regex' => 'Phone number must be 10 digits.',
         ]);
 
         if ($validator->fails()) {
-            return back()->withErrors($validator)->withInput();
+            return redirect()->route('settings', ['tab' => 'admin'])
+                ->withErrors($validator)
+                ->withInput($redirectInput);
         }
 
         // Update basic info
         $user->name = $request->name;
         $user->email = $request->email;
         $user->phone = $request->phone;
-        
+
         // Update password if provided
         if ($request->filled('new_password')) {
             if (!Hash::check($request->current_password, $user->password)) {
-                return back()->withErrors(['current_password' => 'Current password is incorrect'])->withInput();
+                return redirect()->route('settings', ['tab' => 'admin'])
+                    ->withErrors(['current_password' => 'Current password is incorrect'])
+                    ->withInput($redirectInput);
             }
             $user->password = Hash::make($request->new_password);
         }
-        
+
         // Update two-factor authentication
        // $user->two_factor_enabled = $request->boolean('two_factor_enabled');
-        
+
         $user->save();
 
-        return back()->with('success', 'Profile updated successfully!');
+        return redirect()->route('settings', ['tab' => 'admin'])
+            ->with('success', 'Profile updated successfully!');
     }
 
     /**

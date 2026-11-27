@@ -154,9 +154,7 @@ Route::middleware(['isSuperAdmin'])->prefix('admin')->group(function () {
 
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings');
     Route::post('/settings/update', [SettingsController::class, 'update'])->name('admin.settings.update');
-    Route::post('/settings/profile', [SettingsController::class, 'updateAdminProfile'])->name('admin.settings.profile');
     Route::post('/settings/clear-cache', [SettingsController::class, 'clearCache'])->name('admin.settings.clear-cache');
-
 
     Route::post('/settings/profile', [SettingsController::class, 'updateProfile'])->name('admin.settings.profile');
     Route::post('/settings/avatar', [SettingsController::class, 'updateAvatar'])->name('admin.settings.update-avatar');

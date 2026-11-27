@@ -6,6 +6,9 @@
 
 @php
     $activeTab = request('tab');   // ⭐ UPDATED
+    if (!$activeTab && $errors->hasAny(['name', 'email', 'phone', 'current_password', 'new_password', 'new_password_confirmation'])) {
+        $activeTab = 'admin';
+    }
 @endphp
 
 
@@ -871,7 +874,7 @@
         
         <div class="col-md-9">
             <!-- Profile Update Form -->
-            <form method="POST" action="{{ route('admin.settings.profile') }}" id="profile-form">
+            <form method="POST" action="{{ route('admin.settings.profile') }}" id="profile-form" autocomplete="off">
                 @csrf
                 
                 <div class="pro-card p-4 shadow-sm mb-4">
@@ -897,7 +900,8 @@
                             <input type="email" 
                                    class="form-control pro-input" 
                                    name="email"
-                                   value="{{ old('email', auth()->user()->email) }}" 
+                                   value="{{ old('email', auth()->user()->email) }}"
+                                   autocomplete="off"
                                    required>
                             @error('email')
                                 <span class="text-danger small">{{ $message }}</span>
@@ -937,42 +941,85 @@
                 <!-- Change Password Section -->
                 <div class="pro-card p-4 shadow-sm mb-4">
                     <h5 class="fw-bold mb-3">
-                        <i class="fas fa-key me-2"></i>Change Password
+                        <i class="bi bi-key me-2"></i>Change Password
                     </h5>
                     
                     <div class="alert alert-info">
-                        <i class="fas fa-info-circle me-2"></i>
+                        <i class="bi bi-info-circle me-2"></i>
                         Leave password fields empty if you don't want to change password
                     </div>
                     
                     <div class="row">
                         <div class="col-md-4 mb-3">
-                            <label class="form-label fw-semibold">Current Password</label>
-                            <input type="password" 
-                                   class="form-control pro-input" 
-                                   name="current_password"
-                                   id="current_password">
+                            <label for="current_password" class="form-label fw-semibold">Current Password</label>
+                            <div class="input-group">
+                                <input type="password" 
+                                       class="form-control pro-input no-autofill-password @error('current_password') is-invalid @enderror" 
+                                       name="current_password"
+                                       id="current_password"
+                                       autocomplete="new-password"
+                                       data-lpignore="true"
+                                       data-1p-ignore="true"
+                                       readonly
+                                       onfocus="this.removeAttribute('readonly');">
+                                <button type="button"
+                                        class="btn btn-outline-secondary toggle-password-btn"
+                                        data-target="#current_password"
+                                        aria-label="Toggle current password visibility">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
                             @error('current_password')
-                                <span class="text-danger small">{{ $message }}</span>
+                                <span class="text-danger small d-block mt-1">{{ $message }}</span>
                             @enderror
                         </div>
                         
                         <div class="col-md-4 mb-3">
-                            <label class="form-label fw-semibold">New Password</label>
-                            <input type="password" 
-                                   class="form-control pro-input" 
-                                   name="new_password"
-                                   id="new_password">
+                            <label for="new_password" class="form-label fw-semibold">New Password</label>
+                            <div class="input-group">
+                                <input type="password" 
+                                       class="form-control pro-input no-autofill-password @error('new_password') is-invalid @enderror" 
+                                       name="new_password"
+                                       id="new_password"
+                                       autocomplete="new-password"
+                                       data-lpignore="true"
+                                       data-1p-ignore="true"
+                                       readonly
+                                       onfocus="this.removeAttribute('readonly');">
+                                <button type="button"
+                                        class="btn btn-outline-secondary toggle-password-btn"
+                                        data-target="#new_password"
+                                        aria-label="Toggle new password visibility">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
                             @error('new_password')
-                                <span class="text-danger small">{{ $message }}</span>
+                                <span class="text-danger small d-block mt-1">{{ $message }}</span>
                             @enderror
                         </div>
                         
                         <div class="col-md-4 mb-3">
-                            <label class="form-label fw-semibold">Confirm New Password</label>
-                            <input type="password" 
-                                   class="form-control pro-input" 
-                                   name="new_password_confirmation">
+                            <label for="new_password_confirmation" class="form-label fw-semibold">Confirm New Password</label>
+                            <div class="input-group">
+                                <input type="password" 
+                                       class="form-control pro-input no-autofill-password @error('new_password_confirmation') is-invalid @enderror" 
+                                       name="new_password_confirmation"
+                                       id="new_password_confirmation"
+                                       autocomplete="new-password"
+                                       data-lpignore="true"
+                                       data-1p-ignore="true"
+                                       readonly
+                                       onfocus="this.removeAttribute('readonly');">
+                                <button type="button"
+                                        class="btn btn-outline-secondary toggle-password-btn"
+                                        data-target="#new_password_confirmation"
+                                        aria-label="Toggle confirm password visibility">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                            @error('new_password_confirmation')
+                                <span class="text-danger small d-block mt-1">{{ $message }}</span>
+                            @enderror
                         </div>
                     </div>
                     
@@ -1254,6 +1301,23 @@ input:checked+.slider:before{transform:translateX(26px);}
     border: 1px solid #dee2e6;
     color: #6c757d;
 }
+
+.pro-input.no-autofill-password[readonly] {
+    background-color: #ffffff;
+    cursor: text;
+}
+
+.input-group .pro-input:not(:last-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.input-group .toggle-password-btn {
+    border-color: #dee2e6;
+    border-top-right-radius: 10px;
+    border-bottom-right-radius: 10px;
+    padding: 0 12px;
+}
 </style>
 
 @endpush
@@ -1527,7 +1591,7 @@ $(function () {
         if (password.match(/[a-z]+/)) strength++;
         if (password.match(/[A-Z]+/)) strength++;
         if (password.match(/[0-9]+/)) strength++;
-        if (password.match(/[!@#$%^&*(),.?":{}|<>]+/)) strength++;
+        if (password.match(/[^A-Za-z0-9\s]+/)) strength++;
         
         var $meter = $('.password-strength');
         var $bar = $meter.find('.progress-bar');
@@ -1558,6 +1622,26 @@ $(function () {
             $meter.hide();
         }
     });
+
+    // Unlock autofill-protected password inputs on user interaction
+    $('.no-autofill-password').on('focus pointerdown keydown', function() {
+        $(this).prop('readonly', false);
+    });
+
+    // Show/hide password toggle
+    $('.toggle-password-btn').on('click', function() {
+        var $btn = $(this);
+        var $input = $($btn.data('target'));
+        var $icon = $btn.find('i');
+
+        if ($input.attr('type') === 'password') {
+            $input.attr('type', 'text');
+            $icon.removeClass('bi-eye').addClass('bi-eye-slash');
+        } else {
+            $input.attr('type', 'password');
+            $icon.removeClass('bi-eye-slash').addClass('bi-eye');
+        }
+    });
     
     // Discard changes
     $('#discard-changes').click(function() {
@@ -1569,12 +1653,20 @@ $(function () {
     // Form submission
     $('#profile-form').submit(function(e) {
         var newPassword = $('#new_password').val();
+        var confirmPassword = $('#new_password_confirmation').val();
         var currentPassword = $('#current_password').val();
         
-        if (newPassword && !currentPassword) {
+        if ((newPassword || confirmPassword) && !currentPassword) {
             e.preventDefault();
             alert('Please enter your current password to change password.');
-            $('#current_password').focus();
+            $('#current_password').prop('readonly', false).focus();
+            return;
+        }
+
+        if (newPassword && newPassword !== confirmPassword) {
+            e.preventDefault();
+            alert('New password and Confirm New Password do not match.');
+            $('#new_password_confirmation').prop('readonly', false).focus();
         }
     });
     
