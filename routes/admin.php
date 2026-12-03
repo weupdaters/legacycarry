@@ -347,6 +347,7 @@ Route::middleware(['isSuperAdmin'])->prefix('admin')->group(function () {
         Route::put('/buildings/{id}', [\App\Http\Controllers\Admin\Facility\BuildingController::class, 'update'])->name('buildings.update')->whereNumber('id');
         Route::delete('/buildings/{id}', [\App\Http\Controllers\Admin\Facility\BuildingController::class, 'destroy'])->name('buildings.destroy')->whereNumber('id');
         Route::post('/locations', [\App\Http\Controllers\Admin\Facility\BuildingController::class, 'storeLocation'])->name('locations.store');
+        Route::put('/locations/{id}', [\App\Http\Controllers\Admin\Facility\BuildingController::class, 'updateLocation'])->name('locations.update')->whereNumber('id');
         Route::delete('/locations/{id}', [\App\Http\Controllers\Admin\Facility\BuildingController::class, 'destroyLocation'])->name('locations.destroy')->whereNumber('id');
         Route::get('/buildings/{buildingId}/locations-ajax', [\App\Http\Controllers\Admin\Facility\BuildingController::class, 'locationsAjax'])->name('buildings.locations-ajax')->whereNumber('buildingId');
 
@@ -365,6 +366,7 @@ Route::middleware(['isSuperAdmin'])->prefix('admin')->group(function () {
         // Asset Checklists & Inspections
         Route::get('/checklists', [\App\Http\Controllers\Admin\Facility\ChecklistController::class, 'index'])->name('checklists.index');
         Route::post('/checklists', [\App\Http\Controllers\Admin\Facility\ChecklistController::class, 'store'])->name('checklists.store');
+        Route::put('/checklists/{id}', [\App\Http\Controllers\Admin\Facility\ChecklistController::class, 'update'])->name('checklists.update')->whereNumber('id');
         Route::patch('/checklists/{id}/toggle', [\App\Http\Controllers\Admin\Facility\ChecklistController::class, 'toggle'])->name('checklists.toggle')->whereNumber('id');
         Route::delete('/checklists/{id}', [\App\Http\Controllers\Admin\Facility\ChecklistController::class, 'destroy'])->name('checklists.destroy')->whereNumber('id');
         Route::get('/checklists/logs', [\App\Http\Controllers\Admin\Facility\ChecklistController::class, 'logs'])->name('checklists.logs');
@@ -373,6 +375,7 @@ Route::middleware(['isSuperAdmin'])->prefix('admin')->group(function () {
         // Preventive Maintenance & AMC
         Route::get('/preventive-maintenance', [\App\Http\Controllers\Admin\Facility\PreventiveMaintenanceController::class, 'index'])->name('pm.index');
         Route::post('/preventive-maintenance', [\App\Http\Controllers\Admin\Facility\PreventiveMaintenanceController::class, 'store'])->name('pm.store');
+        Route::put('/preventive-maintenance/{id}', [\App\Http\Controllers\Admin\Facility\PreventiveMaintenanceController::class, 'update'])->name('pm.update')->whereNumber('id');
         Route::post('/preventive-maintenance/{id}/complete', [\App\Http\Controllers\Admin\Facility\PreventiveMaintenanceController::class, 'complete'])->name('pm.complete')->whereNumber('id');
         Route::delete('/preventive-maintenance/{id}', [\App\Http\Controllers\Admin\Facility\PreventiveMaintenanceController::class, 'destroy'])->name('pm.destroy')->whereNumber('id');
         Route::post('/preventive-maintenance/send-reminders', [\App\Http\Controllers\Admin\Facility\PreventiveMaintenanceController::class, 'sendRemindersNow'])->name('pm.send-reminders');
@@ -381,6 +384,7 @@ Route::middleware(['isSuperAdmin'])->prefix('admin')->group(function () {
         Route::get('/work-orders', [\App\Http\Controllers\Admin\Facility\WorkOrderController::class, 'index'])->name('work-orders.index');
         Route::post('/work-orders', [\App\Http\Controllers\Admin\Facility\WorkOrderController::class, 'store'])->name('work-orders.store');
         Route::get('/work-orders/{id}', [\App\Http\Controllers\Admin\Facility\WorkOrderController::class, 'show'])->name('work-orders.show')->whereNumber('id');
+        Route::put('/work-orders/{id}', [\App\Http\Controllers\Admin\Facility\WorkOrderController::class, 'update'])->name('work-orders.update')->whereNumber('id');
         Route::post('/work-orders/{id}/assign', [\App\Http\Controllers\Admin\Facility\WorkOrderController::class, 'assign'])->name('work-orders.assign')->whereNumber('id');
         Route::post('/work-orders/{id}/start', [\App\Http\Controllers\Admin\Facility\WorkOrderController::class, 'start'])->name('work-orders.start')->whereNumber('id');
         Route::post('/work-orders/{id}/complete', [\App\Http\Controllers\Admin\Facility\WorkOrderController::class, 'complete'])->name('work-orders.complete')->whereNumber('id');

@@ -91,6 +91,48 @@ class PreventiveMaintenanceController extends Controller
         return back()->with('success', 'Preventive maintenance schedule created.');
     }
 
+    public function update(Request $request, int $id)
+    {
+        $ctx = $this->resolveFacilityContext($request);
+        $pm = PreventiveMaintenance::findOrFail($id);
+        $this->authorizeSocietyRecord($pm->society_id, $ctx);
+
+        $validated = $request->validate([
+            'asset_id'             => 'required|exists:facility_assets,id',
+            'title'                => 'required|string|max:200',
+            'description'          => 'nullable|string|max:1000',
+            'maintenance_type'     => 'required|in:' . implode(',', array_keys(PreventiveMaintenance::TYPES)),
+            'frequency_days'       => 'required|integer|min:1|max:3650',
+            'next_due_date'        => 'required|date',
+            'reminder_days_before' => 'nullable|integer|min:0|max:90',
+            'vendor_name'          => 'nullable|string|max:150',
+            'vendor_phone'         => 'nullable|string|max:40',
+            'assigned_to'          => 'nullable|exists:users,id',
+            'estimated_cost'       => 'nullable|numeric|min:0',
+        ]);
+
+        $asset = FacilityAsset::findOrFail($validated['asset_id']);
+        $this->authorizeSocietyRecord($asset->society_id, $ctx);
+
+        $pm->update([
+            'asset_id'             => $asset->id,
+            'title'                => $validated['title'],
+            'description'          => $validated['description'] ?? null,
+            'maintenance_type'     => $validated['maintenance_type'],
+            'frequency_days'       => $validated['frequency_days'],
+            'next_due_date'        => $validated['next_due_date'],
+            'reminder_days_before' => $validated['reminder_days_before'] ?? 7,
+            'vendor_name'          => $validated['vendor_name'] ?? null,
+            'vendor_phone'         => $validated['vendor_phone'] ?? null,
+            'assigned_to'          => $validated['assigned_to'] ?? null,
+            'estimated_cost'       => $validated['estimated_cost'] ?? null,
+        ]);
+
+        $this->facilityService->syncPreventiveMaintenanceStatuses($pm->society_id);
+
+        return back()->with('success', 'Preventive maintenance schedule updated.');
+    }
+
     public function complete(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);

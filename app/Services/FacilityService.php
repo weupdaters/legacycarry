@@ -786,6 +786,35 @@ class FacilityService
             ];
         }
 
+        // Work Orders by status for Donut Chart
+        $workOrdersByStatus = [
+            'Open'                 => (clone $woQuery)->where('status', 'open')->count(),
+            'Assigned'             => (clone $woQuery)->where('status', 'assigned')->count(),
+            'In Progress'          => (clone $woQuery)->where('status', 'in_progress')->count(),
+            'Pending Verification' => $pendingVerificationWorkOrders,
+            'Completed'            => $completedWorkOrders,
+        ];
+
+        // Assets by category for Bar/Pie Chart
+        $assetsByCategoryRaw = (clone $assetQuery)
+            ->select('category', DB::raw('COUNT(*) as total'))
+            ->groupBy('category')
+            ->get();
+        $assetsByCategory = [];
+        foreach ($assetsByCategoryRaw as $row) {
+            $assetsByCategory[] = [
+                'label' => FacilityAsset::CATEGORIES[$row->category] ?? ucfirst($row->category),
+                'count' => (int) $row->total,
+            ];
+        }
+
+        // Inspection health breakdown (last 30 days)
+        $inspectionHealth = [
+            'OK'               => (clone $logQuery)->where('inspected_at', '>=', Carbon::now()->subDays(30))->where('overall_status', 'ok')->count(),
+            'Attention Needed' => (clone $logQuery)->where('inspected_at', '>=', Carbon::now()->subDays(30))->where('overall_status', 'attention_needed')->count(),
+            'Critical'         => (clone $logQuery)->where('inspected_at', '>=', Carbon::now()->subDays(30))->where('overall_status', 'critical')->count(),
+        ];
+
         return [
             'total_assets'                 => $totalAssets,
             'active_assets'                => $activeAssets,
@@ -803,6 +832,9 @@ class FacilityService
             'critical_inspections_month'   => $criticalInspectionsThisMonth,
             'top_breakdown_assets'         => $topBreakdownAssets,
             'monthly_spend'                => $monthlySpend,
+            'work_orders_by_status'        => $workOrdersByStatus,
+            'assets_by_category'           => $assetsByCategory,
+            'inspection_health'            => $inspectionHealth,
         ];
     }
 }

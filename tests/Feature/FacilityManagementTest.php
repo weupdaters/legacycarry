@@ -279,6 +279,25 @@ class FacilityManagementTest extends TestCase
         $this->actingAs($this->superAdmin)->get(route('admin.facility.export', ['type' => 'assets']))->assertOk();
         $this->actingAs($this->superAdmin)->get(route('admin.facility.export', ['type' => 'work_orders']))->assertOk();
 
+        // Verify edit/update actions on building & location
+        $this->actingAs($this->superAdmin)
+            ->put(route('admin.facility.buildings.update', $building->id), [
+                'name' => 'Tower A Updated',
+                'code' => 'TWR-A1',
+                'building_type' => 'residential_tower',
+                'floors_count' => 16,
+                'status' => 'active',
+            ])->assertRedirect();
+        $this->assertSame('Tower A Updated', $building->fresh()->name);
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('admin.facility.locations.update', $location->id), [
+                'name' => 'Basement 1 Main DG Room',
+                'floor_number' => 'B1',
+                'area_type' => 'utility_room',
+            ])->assertRedirect();
+        $this->assertSame('Basement 1 Main DG Room', $location->fresh()->name);
+
         // Verify member portal dashboard & ticket create view with building/asset dropdowns
         $this->actingAs($this->residentAdmin, 'web')->get(route('member.facility.dashboard'))->assertOk();
         $this->actingAs($this->residentAdmin, 'web')->get(route('member.tickets.create'))->assertOk()->assertSee($asset->name);
@@ -428,6 +447,18 @@ class FacilityManagementTest extends TestCase
             'status' => 'completed',
             'total_cost' => 2800.00,
         ]);
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('admin.facility.pm.update', $pmDue->id), [
+                'asset_id' => $asset->id,
+                'title' => 'Quarterly Pump Bearing & Seal Check',
+                'maintenance_type' => 'preventive',
+                'frequency_days' => 90,
+                'next_due_date' => now()->addDays(90)->toDateString(),
+                'reminder_days_before' => 7,
+                'estimated_cost' => 3000,
+            ])->assertRedirect();
+        $this->assertSame('Quarterly Pump Bearing & Seal Check', $pmDue->fresh()->title);
     }
 
     public function test_work_order_lifecycle_from_resident_ticket_auto_resolves_ticket_and_isolates_societies(): void
@@ -465,6 +496,17 @@ class FacilityManagementTest extends TestCase
         $wo = WorkOrder::where('ticket_id', $ticket->id)->firstOrFail();
         $this->assertSame('in_progress', $ticket->fresh()->status);
         $this->assertSame('under_maintenance', $asset->fresh()->status);
+
+        // Resident Admin edits Work Order details via web portal
+        $this->actingAs($this->residentAdmin, 'web')
+            ->put(route('member.facility.work-orders.update', $wo->id), [
+                'title' => 'Fire pump pressure alarm beeping (Urgent)',
+                'priority' => 'urgent',
+                'work_type' => 'breakdown',
+                'asset_id' => $asset->id,
+                'building_id' => $building->id,
+            ])->assertRedirect();
+        $this->assertSame('urgent', $wo->fresh()->priority);
 
         // Assign -> Start -> Complete (with spare parts) -> Verify via Staff & Admin APIs
         Sanctum::actingAs($this->residentAdmin);

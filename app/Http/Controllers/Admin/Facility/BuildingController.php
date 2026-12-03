@@ -119,6 +119,24 @@ class BuildingController extends Controller
         return back()->with('success', 'Floor / Common Area added successfully.');
     }
 
+    public function updateLocation(Request $request, int $id)
+    {
+        $ctx = $this->resolveFacilityContext($request);
+        $location = FacilityLocation::findOrFail($id);
+        $this->authorizeSocietyRecord($location->society_id, $ctx);
+
+        $validated = $request->validate([
+            'name'         => 'required|string|max:150',
+            'floor_number' => 'nullable|string|max:30',
+            'area_type'    => 'required|in:' . implode(',', array_keys(FacilityLocation::AREA_TYPES)),
+            'description'  => 'nullable|string|max:500',
+        ]);
+
+        $location->update($validated);
+
+        return back()->with('success', 'Floor / Common Area updated successfully.');
+    }
+
     public function destroyLocation(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);

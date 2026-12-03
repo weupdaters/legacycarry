@@ -126,6 +126,10 @@
                 <a href="{{ route($routePrefix . '.assets.edit', $asset->id) }}" class="btn btn-sm btn-outline-secondary" title="Edit">
                   <i class="bi bi-pencil"></i>
                 </a>
+                <form method="POST" action="{{ route($routePrefix . '.assets.destroy', $asset->id) }}" class="d-inline" onsubmit="return confirm('Delete this asset?');">
+                  @csrf @method('DELETE')
+                  <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
+                </form>
               </td>
             </tr>
           @empty

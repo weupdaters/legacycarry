@@ -129,6 +129,40 @@
     </div>
   </div>
 
+  {{-- Additional Graphs Row: Work Orders Status, Assets by Category, Inspection Health --}}
+  <div class="row g-3 mb-4">
+    <div class="col-lg-4">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white border-bottom">
+          <h6 class="fw-bold mb-0">Work Orders by Status</h6>
+        </div>
+        <div class="card-body d-flex align-items-center justify-content-center">
+          <div id="woStatusChart" class="w-100" style="min-height: 240px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white border-bottom">
+          <h6 class="fw-bold mb-0">Assets by Category</h6>
+        </div>
+        <div class="card-body">
+          <div id="assetCategoryChart" style="min-height: 240px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white border-bottom">
+          <h6 class="fw-bold mb-0">30-Day Inspection Health</h6>
+        </div>
+        <div class="card-body d-flex align-items-center justify-content-center">
+          <div id="inspectionHealthChart" class="w-100" style="min-height: 240px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   {{-- Upcoming PM & Recent Work Orders --}}
   <div class="row g-3">
     <div class="col-lg-6">
@@ -213,16 +247,59 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-  var el = document.querySelector('#facilitySpendChart');
-  if (el && typeof ApexCharts !== 'undefined') {
-    var data = @json($analytics['monthly_spend']);
-    new ApexCharts(el, {
+  if (typeof ApexCharts === 'undefined') return;
+
+  // 1. 6-Month Maintenance Spend Bar Chart
+  var spendEl = document.querySelector('#facilitySpendChart');
+  if (spendEl) {
+    var spendData = @json($analytics['monthly_spend']);
+    new ApexCharts(spendEl, {
       chart: { type: 'bar', height: 250, toolbar: { show: false } },
-      series: [{ name: 'Maintenance Spend (₹)', data: data.map(d => d.amount) }],
-      xaxis: { categories: data.map(d => d.label) },
+      series: [{ name: 'Maintenance Spend (₹)', data: spendData.map(d => d.amount) }],
+      xaxis: { categories: spendData.map(d => d.label) },
       colors: ['#4A00E0'],
       plotOptions: { bar: { borderRadius: 6, columnWidth: '45%' } },
       dataLabels: { enabled: false }
+    }).render();
+  }
+
+  // 2. Work Orders by Status Donut Chart
+  var woEl = document.querySelector('#woStatusChart');
+  if (woEl) {
+    var woStatus = @json($analytics['work_orders_by_status']);
+    new ApexCharts(woEl, {
+      chart: { type: 'donut', height: 240 },
+      series: Object.values(woStatus),
+      labels: Object.keys(woStatus),
+      colors: ['#ef4444', '#f59e0b', '#3b82f6', '#06b6d4', '#10b981'],
+      legend: { position: 'bottom', fontSize: '12px' }
+    }).render();
+  }
+
+  // 3. Assets by Category Horizontal Bar Chart
+  var catEl = document.querySelector('#assetCategoryChart');
+  if (catEl) {
+    var catData = @json($analytics['assets_by_category']);
+    new ApexCharts(catEl, {
+      chart: { type: 'bar', height: 240, toolbar: { show: false } },
+      series: [{ name: 'Assets', data: catData.map(d => d.count) }],
+      xaxis: { categories: catData.map(d => d.label) },
+      plotOptions: { bar: { horizontal: true, borderRadius: 4 } },
+      colors: ['#0ea5e9'],
+      dataLabels: { enabled: true }
+    }).render();
+  }
+
+  // 4. 30-Day Inspection Health Donut Chart
+  var healthEl = document.querySelector('#inspectionHealthChart');
+  if (healthEl) {
+    var healthData = @json($analytics['inspection_health']);
+    new ApexCharts(healthEl, {
+      chart: { type: 'donut', height: 240 },
+      series: Object.values(healthData),
+      labels: Object.keys(healthData),
+      colors: ['#10b981', '#f59e0b', '#ef4444'],
+      legend: { position: 'bottom', fontSize: '12px' }
     }).render();
   }
 });

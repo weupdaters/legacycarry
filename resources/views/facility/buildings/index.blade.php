@@ -89,6 +89,9 @@
               <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addLocationModal{{ $building->id }}">
                 <i class="bi bi-plus"></i> Add Floor / Area
               </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editBuildingModal{{ $building->id }}" title="Edit Building">
+                <i class="bi bi-pencil"></i>
+              </button>
               <form method="POST" action="{{ route($routePrefix . '.buildings.destroy', $building->id) }}" onsubmit="return confirm('Delete this building?');">
                 @csrf @method('DELETE')
                 <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
@@ -107,16 +110,114 @@
                         @if($loc->floor_number) • Floor {{ $loc->floor_number }} @endif
                       </small>
                     </div>
+                    <button type="button" class="btn btn-sm btn-link text-secondary p-0 ms-1" data-bs-toggle="modal" data-bs-target="#editLocationModal{{ $loc->id }}" title="Edit Area">
+                      <i class="bi bi-pencil-square"></i>
+                    </button>
                     <form method="POST" action="{{ route($routePrefix . '.locations.destroy', $loc->id) }}" onsubmit="return confirm('Remove this area?');">
                       @csrf @method('DELETE')
                       <button type="submit" class="btn btn-sm btn-link text-danger p-0 ms-1" title="Remove"><i class="bi bi-x-circle"></i></button>
                     </form>
+                  </div>
+
+                  {{-- Edit Location Modal --}}
+                  <div class="modal fade" id="editLocationModal{{ $loc->id }}" tabindex="-1">
+                    <div class="modal-dialog">
+                      <form method="POST" action="{{ route($routePrefix . '.locations.update', $loc->id) }}" class="modal-content">
+                        @csrf @method('PUT')
+                        <div class="modal-header">
+                          <h6 class="modal-title fw-bold">Edit Area: {{ $loc->name }}</h6>
+                          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                          <div class="mb-3">
+                            <label class="form-label small fw-semibold">Area Name <span class="text-danger">*</span></label>
+                            <input type="text" name="name" class="form-control" value="{{ $loc->name }}" required>
+                          </div>
+                          <div class="row g-2 mb-3">
+                            <div class="col-6">
+                              <label class="form-label small fw-semibold">Area Type</label>
+                              <select name="area_type" class="form-select" required>
+                                @foreach($areaTypes as $k => $v)
+                                  <option value="{{ $k }}" {{ $loc->area_type == $k ? 'selected' : '' }}>{{ $v }}</option>
+                                @endforeach
+                              </select>
+                            </div>
+                            <div class="col-6">
+                              <label class="form-label small fw-semibold">Floor Number</label>
+                              <input type="text" name="floor_number" class="form-control" value="{{ $loc->floor_number }}">
+                            </div>
+                          </div>
+                          <div>
+                            <label class="form-label small fw-semibold">Description</label>
+                            <textarea name="description" rows="2" class="form-control">{{ $loc->description }}</textarea>
+                          </div>
+                        </div>
+                        <div class="modal-footer">
+                          <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+                          <button type="submit" class="btn btn-primary btn-sm">Update Area</button>
+                        </div>
+                      </form>
+                    </div>
                   </div>
                 @endforeach
               </div>
             @else
               <p class="text-muted small mb-0">No floors or common areas mapped yet. Click "Add Floor / Area" to map DG room, lobby, terrace, etc.</p>
             @endif
+          </div>
+        </div>
+
+        {{-- Edit Building Modal --}}
+        <div class="modal fade" id="editBuildingModal{{ $building->id }}" tabindex="-1">
+          <div class="modal-dialog">
+            <form method="POST" action="{{ route($routePrefix . '.buildings.update', $building->id) }}" class="modal-content">
+              @csrf @method('PUT')
+              <div class="modal-header">
+                <h6 class="modal-title fw-bold">Edit Building: {{ $building->name }}</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+              </div>
+              <div class="modal-body">
+                <div class="mb-3">
+                  <label class="form-label small fw-semibold">Name <span class="text-danger">*</span></label>
+                  <input type="text" name="name" class="form-control" value="{{ $building->name }}" required>
+                </div>
+                <div class="row g-2 mb-3">
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Code</label>
+                    <input type="text" name="code" class="form-control" value="{{ $building->code }}">
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Floors</label>
+                    <input type="number" name="floors_count" class="form-control" value="{{ $building->floors_count }}" min="1" max="200">
+                  </div>
+                </div>
+                <div class="row g-2 mb-3">
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Type</label>
+                    <select name="building_type" class="form-select" required>
+                      @foreach($buildingTypes as $key => $label)
+                        <option value="{{ $key }}" {{ $building->building_type == $key ? 'selected' : '' }}>{{ $label }}</option>
+                      @endforeach
+                    </select>
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Status</label>
+                    <select name="status" class="form-select" required>
+                      <option value="active" {{ $building->status == 'active' ? 'selected' : '' }}>Active</option>
+                      <option value="inactive" {{ $building->status == 'inactive' ? 'selected' : '' }}>Inactive</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold">Description</label>
+                  <textarea name="description" rows="2" class="form-control">{{ $building->description }}</textarea>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Update Building</button>
+              </div>
+            </form>
           </div>
         </div>
 

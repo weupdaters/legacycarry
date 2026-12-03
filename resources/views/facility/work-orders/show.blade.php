@@ -186,6 +186,73 @@
               @csrf
               <button type="submit" class="btn btn-outline-danger btn-sm w-100">Cancel Work Order</button>
             </form>
+            <button type="button" class="btn btn-outline-secondary btn-sm w-100" data-bs-toggle="modal" data-bs-target="#editWoModal">
+              <i class="bi bi-pencil me-1"></i> Edit Work Order Details
+            </button>
+          </div>
+        </div>
+
+        <div class="modal fade" id="editWoModal" tabindex="-1">
+          <div class="modal-dialog">
+            <form method="POST" action="{{ route($routePrefix . '.work-orders.update', $wo->id) }}" class="modal-content">
+              @csrf @method('PUT')
+              <div class="modal-header">
+                <h6 class="modal-title fw-bold">Edit Work Order #{{ $wo->wo_number }}</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+              </div>
+              <div class="modal-body">
+                <div class="mb-2">
+                  <label class="form-label small fw-semibold">Title</label>
+                  <input type="text" name="title" class="form-control form-control-sm" value="{{ $wo->title }}" required>
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Priority</label>
+                    <select name="priority" class="form-select form-select-sm" required>
+                      @foreach(['low', 'medium', 'high', 'urgent'] as $p)
+                        <option value="{{ $p }}" {{ $wo->priority == $p ? 'selected' : '' }}>{{ ucfirst($p) }}</option>
+                      @endforeach
+                    </select>
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Type</label>
+                    <select name="work_type" class="form-select form-select-sm" required>
+                      @foreach(($workTypes ?? []) as $k => $v)
+                        <option value="{{ $k }}" {{ $wo->work_type == $k ? 'selected' : '' }}>{{ $v }}</option>
+                      @endforeach
+                    </select>
+                  </div>
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Asset</label>
+                    <select name="asset_id" class="form-select form-select-sm">
+                      <option value="">-- General --</option>
+                      @foreach(($assets ?? []) as $ast)
+                        <option value="{{ $ast->id }}" {{ $wo->asset_id == $ast->id ? 'selected' : '' }}>{{ $ast->name }}</option>
+                      @endforeach
+                    </select>
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small fw-semibold">Building</label>
+                    <select name="building_id" class="form-select form-select-sm">
+                      <option value="">-- Select --</option>
+                      @foreach(($buildings ?? []) as $bld)
+                        <option value="{{ $bld->id }}" {{ $wo->building_id == $bld->id ? 'selected' : '' }}>{{ $bld->name }}</option>
+                      @endforeach
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold">Description</label>
+                  <textarea name="description" rows="3" class="form-control form-control-sm">{{ $wo->description }}</textarea>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Update Work Order</button>
+              </div>
+            </form>
           </div>
         </div>
 

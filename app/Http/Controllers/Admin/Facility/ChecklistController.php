@@ -104,6 +104,56 @@ class ChecklistController extends Controller
         return back()->with('success', 'Checklist template created successfully.');
     }
 
+    public function update(Request $request, int $id)
+    {
+        $ctx = $this->resolveFacilityContext($request);
+        $checklist = AssetChecklist::findOrFail($id);
+        $this->authorizeSocietyRecord($checklist->society_id, $ctx);
+
+        $validated = $request->validate([
+            'asset_id'         => 'nullable|exists:facility_assets,id',
+            'category'         => 'nullable|in:' . implode(',', array_keys(FacilityAsset::CATEGORIES)),
+            'title'            => 'required|string|max:200',
+            'description'      => 'nullable|string|max:1000',
+            'frequency'        => 'required|in:daily,weekly,monthly',
+            'items'            => 'required|array|min:1',
+            'items.*.label'    => 'required|string|max:200',
+            'items.*.type'     => 'required|in:boolean,number,text,select',
+            'items.*.unit'     => 'nullable|string|max:30',
+            'items.*.required' => 'nullable|boolean',
+            'requires_photo'   => 'nullable|boolean',
+            'requires_qr_scan' => 'nullable|boolean',
+        ]);
+
+        if (empty($validated['asset_id']) && empty($validated['category'])) {
+            return back()->withInput()->with('error', 'Select either a specific Asset or an Asset Category.');
+        }
+
+        $items = [];
+        foreach ($validated['items'] as $idx => $item) {
+            $items[] = [
+                'key'      => Str::slug($item['label'], '_') . '_' . ($idx + 1),
+                'label'    => $item['label'],
+                'type'     => $item['type'],
+                'unit'     => $item['unit'] ?? null,
+                'required' => !empty($item['required']),
+            ];
+        }
+
+        $checklist->update([
+            'asset_id'         => $validated['asset_id'] ?? null,
+            'category'         => !empty($validated['asset_id']) ? null : ($validated['category'] ?? null),
+            'title'            => $validated['title'],
+            'description'      => $validated['description'] ?? null,
+            'frequency'        => $validated['frequency'],
+            'items'            => $items,
+            'requires_photo'   => $request->boolean('requires_photo'),
+            'requires_qr_scan' => $request->boolean('requires_qr_scan'),
+        ]);
+
+        return back()->with('success', 'Checklist template updated successfully.');
+    }
+
     public function toggle(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);

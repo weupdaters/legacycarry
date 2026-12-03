@@ -105,8 +105,40 @@ class WorkOrderController extends Controller
 
         $this->authorizeSocietyRecord($wo->society_id, $ctx);
         $staffUsers = $this->staffUsersForSociety($wo->society_id);
+        $assets = FacilityAsset::where('society_id', $wo->society_id)->orderBy('name')->get(['id', 'name', 'asset_code']);
+        $buildings = FacilityBuilding::where('society_id', $wo->society_id)->orderBy('name')->get(['id', 'name']);
+        $workTypes = WorkOrder::WORK_TYPES;
 
-        return view('facility.work-orders.show', array_merge($ctx, compact('wo', 'staffUsers')));
+        return view('facility.work-orders.show', array_merge($ctx, compact('wo', 'staffUsers', 'assets', 'buildings', 'workTypes')));
+    }
+
+    public function update(Request $request, int $id)
+    {
+        $ctx = $this->resolveFacilityContext($request);
+        $wo = WorkOrder::findOrFail($id);
+        $this->authorizeSocietyRecord($wo->society_id, $ctx);
+
+        $validated = $request->validate([
+            'title'       => 'required|string|max:255',
+            'description' => 'nullable|string|max:2000',
+            'priority'    => 'required|in:low,medium,high,urgent',
+            'work_type'   => 'required|in:' . implode(',', array_keys(WorkOrder::WORK_TYPES)),
+            'asset_id'    => 'nullable|exists:facility_assets,id',
+            'building_id' => 'nullable|exists:facility_buildings,id',
+        ]);
+
+        $wo->update($validated);
+
+        \App\Models\WorkOrderLog::create([
+            'work_order_id' => $wo->id,
+            'user_id'       => $ctx['user']->id,
+            'action'        => 'updated',
+            'from_status'   => $wo->status,
+            'to_status'     => $wo->status,
+            'notes'         => 'Work order details updated.',
+        ]);
+
+        return back()->with('success', 'Work order updated.');
     }
 
     public function assign(Request $request, int $id)
