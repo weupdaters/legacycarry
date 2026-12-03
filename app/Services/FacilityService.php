@@ -547,7 +547,7 @@ class FacilityService
                 $afterPhotoPath = $afterPhoto->store('facility/work-orders', 'public');
             }
 
-            $autoVerify = !empty($data['auto_verify']) && ($actor->role === 'super_admin' || has_permission('facility_work_order_manage'));
+            $autoVerify = !empty($data['auto_verify']) && ($actor->role === 'super_admin' || has_permission('work_order_verify') || has_permission('work_order_edit'));
             $nextStatus = $autoVerify ? 'completed' : 'pending_verification';
 
             $wo->update([

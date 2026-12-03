@@ -24,6 +24,7 @@ class FacilityDashboardController extends Controller
     public function index(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, ['facility_dashboard_index', 'facility_dashboard_show']);
         $societyId = $ctx['societyId'];
 
         $this->facilityService->syncPreventiveMaintenanceStatuses($societyId);
@@ -59,7 +60,7 @@ class FacilityDashboardController extends Controller
     public function exportReport(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, ['facility_reports', 'facility_index']);
+        $this->requireFacilityPermission($ctx, ['facility_dashboard_export', 'facility_dashboard_index']);
         $societyId = $ctx['societyId'];
         $type = $request->input('type', 'work_orders');
 

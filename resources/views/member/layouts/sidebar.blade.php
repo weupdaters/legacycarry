@@ -207,52 +207,66 @@
 
 
         {{-- Facility Management --}}
-        @if (
-          has_permission('facility_index') ||
-          has_permission('facility_building_manage') ||
-          has_permission('facility_asset_manage') ||
-          has_permission('facility_checklist_manage') ||
-          has_permission('facility_pm_manage') ||
-          has_permission('facility_work_order_manage') ||
-          has_permission('resident_index')
-        )
+        @php
+          $hasAnyFacilityModulePerm =
+            has_permission('facility_dashboard_index') || has_permission('facility_dashboard_show') ||
+            has_permission('facility_building_index') || has_permission('facility_building_show') ||
+            has_permission('facility_asset_index') || has_permission('facility_asset_show') ||
+            has_permission('facility_checklist_index') || has_permission('facility_checklist_show') ||
+            has_permission('preventive_maintenance_index') || has_permission('preventive_maintenance_show') ||
+            has_permission('work_order_index') || has_permission('work_order_show');
+          $legacyFacilityAccess = !$hasAnyFacilityModulePerm && has_permission('resident_index');
+        @endphp
+        @if ($hasAnyFacilityModulePerm || $legacyFacilityAccess)
           <li class="menu-title mt-2">Facility & Assets</li>
-          <li>
-            <a href="{{ route('member.facility.dashboard') }}" class="tp-link {{ Request::routeIs('member.facility.dashboard') ? 'active' : '' }}">
-              <i data-feather="cpu"></i>
-              <span> Facility Overview </span>
-            </a>
-          </li>
-          <li>
-            <a href="{{ route('member.facility.buildings.index') }}" class="tp-link {{ Request::routeIs('member.facility.buildings.*') ? 'active' : '' }}">
-              <i data-feather="layers"></i>
-              <span> Buildings & Areas </span>
-            </a>
-          </li>
-          <li>
-            <a href="{{ route('member.facility.assets.index') }}" class="tp-link {{ Request::routeIs('member.facility.assets.*') ? 'active' : '' }}">
-              <i data-feather="package"></i>
-              <span> Assets & QR Codes </span>
-            </a>
-          </li>
-          <li>
-            <a href="{{ route('member.facility.checklists.index') }}" class="tp-link {{ Request::routeIs('member.facility.checklists.*') ? 'active' : '' }}">
-              <i data-feather="check-square"></i>
-              <span> Checklists & Logs </span>
-            </a>
-          </li>
-          <li>
-            <a href="{{ route('member.facility.pm.index') }}" class="tp-link {{ Request::routeIs('member.facility.pm.*') ? 'active' : '' }}">
-              <i data-feather="calendar"></i>
-              <span> Preventive / AMC </span>
-            </a>
-          </li>
-          <li>
-            <a href="{{ route('member.facility.work-orders.index') }}" class="tp-link {{ Request::routeIs('member.facility.work-orders.*') ? 'active' : '' }}">
-              <i data-feather="tool"></i>
-              <span> Work Orders </span>
-            </a>
-          </li>
+          @if ($legacyFacilityAccess || has_permission('facility_dashboard_index') || has_permission('facility_dashboard_show'))
+            <li>
+              <a href="{{ route('member.facility.dashboard') }}" class="tp-link {{ Request::routeIs('member.facility.dashboard') ? 'active' : '' }}">
+                <i data-feather="cpu"></i>
+                <span> Facility Overview </span>
+              </a>
+            </li>
+          @endif
+          @if ($legacyFacilityAccess || has_permission('facility_building_index') || has_permission('facility_building_show'))
+            <li>
+              <a href="{{ route('member.facility.buildings.index') }}" class="tp-link {{ Request::routeIs('member.facility.buildings.*') ? 'active' : '' }}">
+                <i data-feather="layers"></i>
+                <span> Buildings & Areas </span>
+              </a>
+            </li>
+          @endif
+          @if ($legacyFacilityAccess || has_permission('facility_asset_index') || has_permission('facility_asset_show'))
+            <li>
+              <a href="{{ route('member.facility.assets.index') }}" class="tp-link {{ Request::routeIs('member.facility.assets.*') ? 'active' : '' }}">
+                <i data-feather="package"></i>
+                <span> Assets & QR Codes </span>
+              </a>
+            </li>
+          @endif
+          @if ($legacyFacilityAccess || has_permission('facility_checklist_index') || has_permission('facility_checklist_show') || has_permission('facility_checklist_logs'))
+            <li>
+              <a href="{{ route('member.facility.checklists.index') }}" class="tp-link {{ Request::routeIs('member.facility.checklists.*') ? 'active' : '' }}">
+                <i data-feather="check-square"></i>
+                <span> Checklists & Logs </span>
+              </a>
+            </li>
+          @endif
+          @if ($legacyFacilityAccess || has_permission('preventive_maintenance_index') || has_permission('preventive_maintenance_show'))
+            <li>
+              <a href="{{ route('member.facility.pm.index') }}" class="tp-link {{ Request::routeIs('member.facility.pm.*') ? 'active' : '' }}">
+                <i data-feather="calendar"></i>
+                <span> Preventive / AMC </span>
+              </a>
+            </li>
+          @endif
+          @if ($legacyFacilityAccess || has_permission('work_order_index') || has_permission('work_order_show'))
+            <li>
+              <a href="{{ route('member.facility.work-orders.index') }}" class="tp-link {{ Request::routeIs('member.facility.work-orders.*') ? 'active' : '' }}">
+                <i data-feather="tool"></i>
+                <span> Work Orders </span>
+              </a>
+            </li>
+          @endif
         @endif
 
 

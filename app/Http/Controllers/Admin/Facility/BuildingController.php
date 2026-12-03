@@ -15,6 +15,7 @@ class BuildingController extends Controller
     public function index(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, ['facility_building_index', 'facility_building_show']);
         $societyId = $ctx['societyId'];
 
         $buildings = FacilityBuilding::with(['society', 'locations' => fn($q) => $q->orderBy('name')])
@@ -34,7 +35,7 @@ class BuildingController extends Controller
     public function store(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_building_manage');
+        $this->requireFacilityPermission($ctx, 'facility_building_create');
 
         $validated = $request->validate([
             'society_id'    => $ctx['isSuperAdmin'] ? 'required|exists:societies,id' : 'nullable',
@@ -64,7 +65,7 @@ class BuildingController extends Controller
     public function update(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_building_manage');
+        $this->requireFacilityPermission($ctx, 'facility_building_edit');
         $building = FacilityBuilding::findOrFail($id);
         $this->authorizeSocietyRecord($building->society_id, $ctx);
 
@@ -85,7 +86,7 @@ class BuildingController extends Controller
     public function destroy(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_building_manage');
+        $this->requireFacilityPermission($ctx, 'facility_building_delete');
         $building = FacilityBuilding::findOrFail($id);
         $this->authorizeSocietyRecord($building->society_id, $ctx);
 
@@ -97,7 +98,7 @@ class BuildingController extends Controller
     public function storeLocation(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_building_manage');
+        $this->requireFacilityPermission($ctx, 'facility_building_create');
 
         $validated = $request->validate([
             'building_id'  => 'required|exists:facility_buildings,id',
@@ -126,7 +127,7 @@ class BuildingController extends Controller
     public function updateLocation(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_building_manage');
+        $this->requireFacilityPermission($ctx, 'facility_building_edit');
         $location = FacilityLocation::findOrFail($id);
         $this->authorizeSocietyRecord($location->society_id, $ctx);
 
@@ -145,7 +146,7 @@ class BuildingController extends Controller
     public function destroyLocation(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_building_manage');
+        $this->requireFacilityPermission($ctx, 'facility_building_delete');
         $location = FacilityLocation::findOrFail($id);
         $this->authorizeSocietyRecord($location->society_id, $ctx);
 

@@ -23,6 +23,7 @@ class ChecklistController extends Controller
     public function index(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, ['facility_checklist_index', 'facility_checklist_show']);
         $societyId = $ctx['societyId'];
 
         $checklists = AssetChecklist::with(['society', 'asset', 'creator'])
@@ -46,7 +47,7 @@ class ChecklistController extends Controller
     public function store(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_checklist_manage');
+        $this->requireFacilityPermission($ctx, 'facility_checklist_create');
 
         $validated = $request->validate([
             'society_id'       => $ctx['isSuperAdmin'] ? 'required|exists:societies,id' : 'nullable',
@@ -108,7 +109,7 @@ class ChecklistController extends Controller
     public function update(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_checklist_manage');
+        $this->requireFacilityPermission($ctx, 'facility_checklist_edit');
         $checklist = AssetChecklist::findOrFail($id);
         $this->authorizeSocietyRecord($checklist->society_id, $ctx);
 
@@ -159,7 +160,7 @@ class ChecklistController extends Controller
     public function toggle(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_checklist_manage');
+        $this->requireFacilityPermission($ctx, 'facility_checklist_edit');
         $checklist = AssetChecklist::findOrFail($id);
         $this->authorizeSocietyRecord($checklist->society_id, $ctx);
 
@@ -171,7 +172,7 @@ class ChecklistController extends Controller
     public function destroy(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, 'facility_checklist_manage');
+        $this->requireFacilityPermission($ctx, 'facility_checklist_delete');
         $checklist = AssetChecklist::findOrFail($id);
         $this->authorizeSocietyRecord($checklist->society_id, $ctx);
 
@@ -183,6 +184,7 @@ class ChecklistController extends Controller
     public function logs(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, ['facility_checklist_logs', 'facility_checklist_index', 'facility_checklist_show']);
         $societyId = $ctx['societyId'];
 
         $logs = AssetChecklistLog::with(['asset.building', 'checklist', 'inspector'])
@@ -203,7 +205,7 @@ class ChecklistController extends Controller
     public function submitWebLog(Request $request, int $assetId, int $checklistId)
     {
         $ctx = $this->resolveFacilityContext($request);
-        $this->requireFacilityPermission($ctx, ['facility_checklist_submit', 'facility_checklist_manage']);
+        $this->requireFacilityPermission($ctx, ['facility_checklist_submit', 'facility_checklist_create']);
         $asset = FacilityAsset::findOrFail($assetId);
         $checklist = AssetChecklist::findOrFail($checklistId);
         $this->authorizeSocietyRecord($asset->society_id, $ctx);

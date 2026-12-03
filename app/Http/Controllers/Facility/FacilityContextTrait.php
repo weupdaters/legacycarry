@@ -13,6 +13,15 @@ trait FacilityContextTrait
     protected string $routePrefix = 'admin.facility';
     protected string $layout = 'admin.layouts.app';
 
+    public const FACILITY_MODULES = [
+        'facility_dashboard',
+        'facility_building',
+        'facility_asset',
+        'facility_checklist',
+        'preventive_maintenance',
+        'work_order',
+    ];
+
     protected function resolveFacilityContext(Request $request): array
     {
         $user = auth()->user();
@@ -47,22 +56,20 @@ trait FacilityContextTrait
 
     protected function canAccessMemberFacility(User $user): bool
     {
-        return $user->role === 'super_admin'
-            || has_permission('facility_index')
-            || has_permission('facility_building_manage')
-            || has_permission('facility_asset_manage')
-            || has_permission('facility_checklist_manage')
-            || has_permission('facility_checklist_submit')
-            || has_permission('facility_pm_manage')
-            || has_permission('facility_work_order_manage')
-            || has_permission('facility_work_order_execute')
-            || has_permission('facility_reports')
-            || has_permission('resident_index');
+        if ($user->role === 'super_admin' || has_permission('resident_index')) {
+            return true;
+        }
+
+        return DB::table('permission_user')
+            ->join('permissions', 'permissions.id', '=', 'permission_user.permission_id')
+            ->where('permission_user.user_id', $user->id)
+            ->whereIn('permissions.module', self::FACILITY_MODULES)
+            ->exists();
     }
 
     /**
      * Enforce granular permission checks for non-super-admin users.
-     * Supports legacy society admins who only have `resident_index` and no granular `facility_*` permissions yet.
+     * Supports legacy society admins who only have `resident_index` and no granular facility module permissions yet.
      */
     protected function requireFacilityPermission(array $ctx, string|array $permissions): void
     {
@@ -80,7 +87,7 @@ trait FacilityContextTrait
         $hasAnyFacilityPerm = DB::table('permission_user')
             ->join('permissions', 'permissions.id', '=', 'permission_user.permission_id')
             ->where('permission_user.user_id', $ctx['user']->id)
-            ->where('permissions.module', 'facility')
+            ->whereIn('permissions.module', self::FACILITY_MODULES)
             ->exists();
 
         if (!$hasAnyFacilityPerm && has_permission('resident_index')) {

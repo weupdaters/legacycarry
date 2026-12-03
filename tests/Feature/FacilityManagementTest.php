@@ -166,6 +166,7 @@ class FacilityManagementTest extends TestCase
             database_path('migrations/2026_12_02_100003_create_preventive_maintenances_table.php'),
             database_path('migrations/2026_12_02_100004_create_work_orders_tables.php'),
             database_path('migrations/2026_12_02_100005_add_facility_links_to_tickets_and_permissions.php'),
+            database_path('migrations/2026_12_03_100000_restructure_facility_permissions_pattern.php'),
         ] as $migrationFile) {
             $migration = require $migrationFile;
             $migration->up();
@@ -194,8 +195,16 @@ class FacilityManagementTest extends TestCase
         ]);
         ResidentAssignment::create(['user_id' => $this->residentAdmin->id, 'society_id' => $this->societyA->id]);
 
-        // Grant facility_index & resident_index to residentAdmin
-        $permIds = Permission::whereIn('permission_code', ['facility_index', 'facility_work_order_manage'])->pluck('id');
+        // Grant facility dashboard & work order CRUD permissions to residentAdmin
+        $permIds = Permission::whereIn('permission_code', [
+            'facility_dashboard_index',
+            'work_order_index',
+            'work_order_show',
+            'work_order_create',
+            'work_order_edit',
+            'work_order_assign',
+            'work_order_verify',
+        ])->pluck('id');
         foreach ($permIds as $pid) {
             DB::table('permission_user')->insert(['user_id' => $this->residentAdmin->id, 'permission_id' => $pid]);
         }
@@ -633,11 +642,22 @@ class FacilityManagementTest extends TestCase
         $this->getJson('/api/v1/facility/guard/vendor-work-orders')->assertOk();
         $this->postJson("/api/v1/facility/work-orders/{$wo->id}/verify")->assertStatus(403);
 
-        // 4. Resident Admin with ONLY facility_index + facility_work_order_manage cannot create Buildings
+        // 4. Resident Admin with ONLY facility_dashboard + work_order permissions cannot create Buildings
         $this->actingAs($this->residentAdmin, 'web')
             ->post(route('member.facility.buildings.store'), [
                 'name' => 'Blocked Tower',
                 'building_type' => 'residential_tower',
             ])->assertStatus(403);
+
+        // 5. Assign Permissions page displays all 6 module rows cleanly
+        $this->actingAs($this->superAdmin, 'web')
+            ->get(route('admin.permissions.edit', $this->residentAdmin->id))
+            ->assertOk()
+            ->assertSee('Facility Dashboard')
+            ->assertSee('Facility Building')
+            ->assertSee('Facility Asset')
+            ->assertSee('Facility Checklist')
+            ->assertSee('Preventive Maintenance')
+            ->assertSee('Work Order');
     }
 }

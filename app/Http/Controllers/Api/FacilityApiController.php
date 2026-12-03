@@ -145,7 +145,7 @@ class FacilityApiController extends Controller
      */
     public function scanAsset(Request $request): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_checklist_submit', 'facility_checklist_manage', 'facility_asset_manage', 'facility_index'])) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_checklist_submit', 'facility_checklist_index', 'facility_asset_show', 'facility_asset_index', 'facility_dashboard_index'])) {
             return $err;
         }
 
@@ -243,7 +243,7 @@ class FacilityApiController extends Controller
      */
     public function submitChecklist(Request $request): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_checklist_submit', 'facility_checklist_manage'], 'Only maintenance staff or authorized facility admins can submit checklists.')) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_checklist_submit', 'facility_checklist_create'], 'Only maintenance staff or authorized facility admins can submit checklists.')) {
             return $err;
         }
 
@@ -298,7 +298,7 @@ class FacilityApiController extends Controller
      */
     public function checklistLogs(Request $request): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_checklist_submit', 'facility_checklist_manage', 'facility_index'])) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_checklist_logs', 'facility_checklist_submit', 'facility_checklist_index', 'facility_dashboard_index'])) {
             return $err;
         }
 
@@ -331,7 +331,7 @@ class FacilityApiController extends Controller
      */
     public function preventiveMaintenances(Request $request): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_pm_manage', 'facility_index'])) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['preventive_maintenance_index', 'preventive_maintenance_show', 'facility_dashboard_index'])) {
             return $err;
         }
 
@@ -365,7 +365,7 @@ class FacilityApiController extends Controller
      */
     public function completePreventiveMaintenance(Request $request, int $id): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_pm_manage'], 'Only maintenance staff or authorized facility admins can complete PM tasks.')) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['preventive_maintenance_complete', 'preventive_maintenance_edit'], 'Only maintenance staff or authorized facility admins can complete PM tasks.')) {
             return $err;
         }
 
@@ -395,7 +395,7 @@ class FacilityApiController extends Controller
      */
     public function workOrders(Request $request): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_work_order_manage', 'facility_work_order_execute', 'facility_index'])) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['work_order_index', 'work_order_show', 'work_order_execute', 'facility_dashboard_index'])) {
             return $err;
         }
 
@@ -432,7 +432,7 @@ class FacilityApiController extends Controller
      */
     public function storeWorkOrder(Request $request): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_work_order_manage', 'facility_work_order_execute'], 'Residents should submit complaints via /api/v1/tickets.')) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['work_order_create', 'work_order_execute'], 'Residents should submit complaints via /api/v1/tickets.')) {
             return $err;
         }
 
@@ -482,7 +482,7 @@ class FacilityApiController extends Controller
      */
     public function showWorkOrder(Request $request, int $id): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_work_order_manage', 'facility_work_order_execute', 'facility_index'])) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['work_order_index', 'work_order_show', 'work_order_execute', 'facility_dashboard_index'])) {
             return $err;
         }
 
@@ -503,7 +503,7 @@ class FacilityApiController extends Controller
      */
     public function assignWorkOrder(Request $request, int $id): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission([], ['facility_work_order_manage'], 'Only authorized facility managers can assign work orders.')) {
+        if ($err = $this->ensureRoleOrPermission([], ['work_order_assign', 'work_order_edit'], 'Only authorized facility managers can assign work orders.')) {
             return $err;
         }
 
@@ -537,7 +537,7 @@ class FacilityApiController extends Controller
      */
     public function startWorkOrder(Request $request, int $id): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_work_order_execute', 'facility_work_order_manage'], 'Only assigned staff or facility managers can start work orders.')) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['work_order_execute', 'work_order_edit'], 'Only assigned staff or facility managers can start work orders.')) {
             return $err;
         }
 
@@ -563,7 +563,7 @@ class FacilityApiController extends Controller
      */
     public function completeWorkOrder(Request $request, int $id): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_work_order_execute', 'facility_work_order_manage'], 'Only assigned staff or facility managers can complete work orders.')) {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['work_order_execute', 'work_order_edit'], 'Only assigned staff or facility managers can complete work orders.')) {
             return $err;
         }
 
@@ -595,7 +595,7 @@ class FacilityApiController extends Controller
      */
     public function verifyWorkOrder(Request $request, int $id): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission([], ['facility_work_order_manage'], 'Only authorized facility managers can verify and close work orders.')) {
+        if ($err = $this->ensureRoleOrPermission([], ['work_order_verify', 'work_order_edit'], 'Only authorized facility managers can verify and close work orders.')) {
             return $err;
         }
 
@@ -622,7 +622,7 @@ class FacilityApiController extends Controller
      */
     public function guardVendorVerification(Request $request): JsonResponse
     {
-        if ($err = $this->ensureRoleOrPermission(['guard'], ['facility_work_order_manage', 'guard_index'], 'Only security guards or facility managers can verify vendor entries.')) {
+        if ($err = $this->ensureRoleOrPermission(['guard'], ['work_order_assign', 'work_order_index', 'guard_index'], 'Only security guards or facility managers can verify vendor entries.')) {
             return $err;
         }
 
