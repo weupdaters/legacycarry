@@ -377,11 +377,24 @@ class FacilityManagementTest extends TestCase
         $this->assertSame('urgent', $wo->priority);
         $this->assertSame('under_maintenance', $asset->fresh()->status);
 
-        // 4. Cross-society user cannot scan Society A asset
-        Sanctum::actingAs($this->otherSocietyUser);
+        // 4. Cross-society staff user cannot scan Society A asset (404), and plain resident gets 403
+        $otherStaff = User::create([
+            'name' => 'Society B Staff',
+            'email' => 'staffb@test.com',
+            'user_society_id' => $this->societyB->id,
+            'role' => 'employee',
+            'is_active' => true,
+            'password' => Hash::make('secret'),
+        ]);
+        Sanctum::actingAs($otherStaff);
         $this->postJson('/api/v1/facility/assets/scan', [
             'qr_payload' => 'LEGACY_ASSET:qr-token-lift-1',
         ])->assertStatus(404);
+
+        Sanctum::actingAs($this->otherSocietyUser);
+        $this->postJson('/api/v1/facility/assets/scan', [
+            'qr_payload' => 'LEGACY_ASSET:qr-token-lift-1',
+        ])->assertStatus(403);
     }
 
     public function test_preventive_maintenance_reminder_command_and_completion_cycle(): void
@@ -555,5 +568,76 @@ class FacilityManagementTest extends TestCase
         $this->actingAs($this->otherSocietyUser, 'web')
             ->get(route('member.facility.work-orders.show', $wo->id))
             ->assertStatus(403);
+    }
+
+    public function test_role_and_permission_enforcement_across_web_and_api(): void
+    {
+        $building = FacilityBuilding::create(['society_id' => $this->societyA->id, 'name' => 'Tower D', 'building_type' => 'residential_tower']);
+        $asset = FacilityAsset::create([
+            'society_id' => $this->societyA->id,
+            'building_id' => $building->id,
+            'asset_code' => 'AST-GEN-1-PERM',
+            'qr_token' => 'qr-perm-1',
+            'name' => 'Backup Generator',
+            'category' => 'dg_set',
+            'status' => 'active',
+        ]);
+        $wo = WorkOrder::create([
+            'wo_number' => 'WO-PERM-001',
+            'society_id' => $this->societyA->id,
+            'asset_id' => $asset->id,
+            'title' => 'Check oil pressure',
+            'priority' => 'medium',
+            'work_type' => 'breakdown',
+            'status' => 'open',
+            'created_by' => $this->superAdmin->id,
+        ]);
+
+        // 1. Plain resident without facility_* permissions
+        $plainResident = User::create([
+            'name' => 'Plain Resident',
+            'email' => 'plain@test.com',
+            'user_society_id' => $this->societyA->id,
+            'role' => 'resident',
+            'is_active' => true,
+            'password' => Hash::make('secret'),
+        ]);
+        ResidentAssignment::create(['user_id' => $plainResident->id, 'society_id' => $this->societyA->id]);
+
+        // Blocked from Member Facility Web
+        $this->actingAs($plainResident, 'web')->get(route('member.facility.dashboard'))->assertStatus(403);
+
+        // Allowed to fetch buildings for ticket dropdown, blocked from staff/admin APIs
+        Sanctum::actingAs($plainResident);
+        $this->getJson('/api/v1/facility/buildings')->assertOk();
+        $this->postJson('/api/v1/facility/work-orders', ['title' => 'Unauthorized WO'])->assertStatus(403);
+        $this->postJson("/api/v1/facility/work-orders/{$wo->id}/verify")->assertStatus(403);
+        $this->getJson('/api/v1/facility/guard/vendor-work-orders')->assertStatus(403);
+
+        // 2. Staff user (employee) can start/complete work orders, but cannot assign or verify
+        Sanctum::actingAs($this->staffUser);
+        $this->postJson("/api/v1/facility/work-orders/{$wo->id}/assign", ['assigned_to' => $this->staffUser->id])->assertStatus(403);
+        $this->postJson("/api/v1/facility/work-orders/{$wo->id}/verify")->assertStatus(403);
+        $this->postJson("/api/v1/facility/work-orders/{$wo->id}/start")->assertOk();
+
+        // 3. Guard user can verify vendor entries, but cannot verify/close work orders
+        $guardUser = User::create([
+            'name' => 'Main Gate Guard',
+            'email' => 'guard@test.com',
+            'user_society_id' => $this->societyA->id,
+            'role' => 'guard',
+            'is_active' => true,
+            'password' => Hash::make('secret'),
+        ]);
+        Sanctum::actingAs($guardUser);
+        $this->getJson('/api/v1/facility/guard/vendor-work-orders')->assertOk();
+        $this->postJson("/api/v1/facility/work-orders/{$wo->id}/verify")->assertStatus(403);
+
+        // 4. Resident Admin with ONLY facility_index + facility_work_order_manage cannot create Buildings
+        $this->actingAs($this->residentAdmin, 'web')
+            ->post(route('member.facility.buildings.store'), [
+                'name' => 'Blocked Tower',
+                'building_type' => 'residential_tower',
+            ])->assertStatus(403);
     }
 }

@@ -59,6 +59,7 @@ class FacilityDashboardController extends Controller
     public function exportReport(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, ['facility_reports', 'facility_index']);
         $societyId = $ctx['societyId'];
         $type = $request->input('type', 'work_orders');
 

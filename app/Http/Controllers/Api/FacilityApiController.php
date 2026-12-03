@@ -49,6 +49,34 @@ class FacilityApiController extends Controller
         return null;
     }
 
+    protected function ensureRoleOrPermission(array $allowedRoles = [], array $allowedPermissions = [], string $message = 'Unauthorized for this facility action.'): ?JsonResponse
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return response()->json(['success' => false, 'status' => false, 'message' => 'Unauthenticated.'], 401);
+        }
+
+        if ($user->role === 'super_admin') {
+            return null;
+        }
+
+        if (!empty($allowedRoles) && in_array($user->role, $allowedRoles, true)) {
+            return null;
+        }
+
+        foreach ($allowedPermissions as $perm) {
+            if (function_exists('has_permission') && has_permission($perm)) {
+                return null;
+            }
+        }
+
+        return response()->json([
+            'success' => false,
+            'status'  => false,
+            'message' => $message,
+        ], 403);
+    }
+
     /**
      * GET /api/v1/facility/buildings
      */
@@ -117,6 +145,10 @@ class FacilityApiController extends Controller
      */
     public function scanAsset(Request $request): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_checklist_submit', 'facility_checklist_manage', 'facility_asset_manage', 'facility_index'])) {
+            return $err;
+        }
+
         $validator = Validator::make($request->all(), [
             'qr_payload' => 'required_without:qr_token|string|max:255',
             'qr_token'   => 'required_without:qr_payload|string|max:255',
@@ -211,6 +243,10 @@ class FacilityApiController extends Controller
      */
     public function submitChecklist(Request $request): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_checklist_submit', 'facility_checklist_manage'], 'Only maintenance staff or authorized facility admins can submit checklists.')) {
+            return $err;
+        }
+
         $validator = Validator::make($request->all(), [
             'asset_id'         => 'required|exists:facility_assets,id',
             'checklist_id'     => 'required|exists:asset_checklists,id',
@@ -262,6 +298,10 @@ class FacilityApiController extends Controller
      */
     public function checklistLogs(Request $request): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_checklist_submit', 'facility_checklist_manage', 'facility_index'])) {
+            return $err;
+        }
+
         $societyId = $this->resolveUserSociety($request);
         if (!$societyId) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Society not assigned.'], 400);
@@ -291,6 +331,10 @@ class FacilityApiController extends Controller
      */
     public function preventiveMaintenances(Request $request): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_pm_manage', 'facility_index'])) {
+            return $err;
+        }
+
         $societyId = $this->resolveUserSociety($request);
         if (!$societyId) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Society not assigned.'], 400);
@@ -321,6 +365,10 @@ class FacilityApiController extends Controller
      */
     public function completePreventiveMaintenance(Request $request, int $id): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_pm_manage'], 'Only maintenance staff or authorized facility admins can complete PM tasks.')) {
+            return $err;
+        }
+
         $pm = PreventiveMaintenance::with('asset')->find($id);
         if (!$pm) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Schedule not found.'], 404);
@@ -347,6 +395,10 @@ class FacilityApiController extends Controller
      */
     public function workOrders(Request $request): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_work_order_manage', 'facility_work_order_execute', 'facility_index'])) {
+            return $err;
+        }
+
         $user = auth()->user();
         $societyId = $this->resolveUserSociety($request);
         if (!$societyId) {
@@ -380,6 +432,10 @@ class FacilityApiController extends Controller
      */
     public function storeWorkOrder(Request $request): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_work_order_manage', 'facility_work_order_execute'], 'Residents should submit complaints via /api/v1/tickets.')) {
+            return $err;
+        }
+
         $validator = Validator::make($request->all(), [
             'asset_id'     => 'nullable|exists:facility_assets,id',
             'building_id'  => 'nullable|exists:facility_buildings,id',
@@ -426,6 +482,10 @@ class FacilityApiController extends Controller
      */
     public function showWorkOrder(Request $request, int $id): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor', 'guard'], ['facility_work_order_manage', 'facility_work_order_execute', 'facility_index'])) {
+            return $err;
+        }
+
         $wo = WorkOrder::with(['asset', 'building', 'location', 'assignee:id,name,phone', 'creator:id,name', 'verifier:id,name', 'logs.user:id,name'])->find($id);
         if (!$wo) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Work order not found.'], 404);
@@ -443,6 +503,10 @@ class FacilityApiController extends Controller
      */
     public function assignWorkOrder(Request $request, int $id): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission([], ['facility_work_order_manage'], 'Only authorized facility managers can assign work orders.')) {
+            return $err;
+        }
+
         $wo = WorkOrder::find($id);
         if (!$wo) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Work order not found.'], 404);
@@ -473,6 +537,10 @@ class FacilityApiController extends Controller
      */
     public function startWorkOrder(Request $request, int $id): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_work_order_execute', 'facility_work_order_manage'], 'Only assigned staff or facility managers can start work orders.')) {
+            return $err;
+        }
+
         $wo = WorkOrder::find($id);
         if (!$wo) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Work order not found.'], 404);
@@ -495,6 +563,10 @@ class FacilityApiController extends Controller
      */
     public function completeWorkOrder(Request $request, int $id): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_work_order_execute', 'facility_work_order_manage'], 'Only assigned staff or facility managers can complete work orders.')) {
+            return $err;
+        }
+
         $wo = WorkOrder::find($id);
         if (!$wo) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Work order not found.'], 404);
@@ -523,6 +595,10 @@ class FacilityApiController extends Controller
      */
     public function verifyWorkOrder(Request $request, int $id): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission([], ['facility_work_order_manage'], 'Only authorized facility managers can verify and close work orders.')) {
+            return $err;
+        }
+
         $wo = WorkOrder::find($id);
         if (!$wo) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Work order not found.'], 404);
@@ -546,6 +622,10 @@ class FacilityApiController extends Controller
      */
     public function guardVendorVerification(Request $request): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['guard'], ['facility_work_order_manage', 'guard_index'], 'Only security guards or facility managers can verify vendor entries.')) {
+            return $err;
+        }
+
         $societyId = $this->resolveUserSociety($request);
         if (!$societyId) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Society not assigned.'], 400);

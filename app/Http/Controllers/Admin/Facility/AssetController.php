@@ -65,6 +65,7 @@ class AssetController extends Controller
     public function create(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_asset_manage');
         $societyId = $ctx['societyId'];
 
         $buildings = FacilityBuilding::with('locations')
@@ -84,6 +85,7 @@ class AssetController extends Controller
     public function store(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_asset_manage');
 
         $validated = $request->validate([
             'society_id'       => $ctx['isSuperAdmin'] ? 'required|exists:societies,id' : 'nullable',
@@ -190,6 +192,7 @@ class AssetController extends Controller
     public function edit(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_asset_manage');
         $asset = FacilityAsset::findOrFail($id);
         $this->authorizeSocietyRecord($asset->society_id, $ctx);
 
@@ -210,6 +213,7 @@ class AssetController extends Controller
     public function update(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_asset_manage');
         $asset = FacilityAsset::findOrFail($id);
         $this->authorizeSocietyRecord($asset->society_id, $ctx);
 
@@ -252,6 +256,7 @@ class AssetController extends Controller
     public function destroy(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_asset_manage');
         $asset = FacilityAsset::findOrFail($id);
         $this->authorizeSocietyRecord($asset->society_id, $ctx);
 
@@ -301,6 +306,7 @@ class AssetController extends Controller
     public function regenerateQr(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_asset_manage');
         $asset = FacilityAsset::findOrFail($id);
         $this->authorizeSocietyRecord($asset->society_id, $ctx);
 

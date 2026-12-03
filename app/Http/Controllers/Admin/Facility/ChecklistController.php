@@ -46,6 +46,7 @@ class ChecklistController extends Controller
     public function store(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_checklist_manage');
 
         $validated = $request->validate([
             'society_id'       => $ctx['isSuperAdmin'] ? 'required|exists:societies,id' : 'nullable',
@@ -107,6 +108,7 @@ class ChecklistController extends Controller
     public function update(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_checklist_manage');
         $checklist = AssetChecklist::findOrFail($id);
         $this->authorizeSocietyRecord($checklist->society_id, $ctx);
 
@@ -157,6 +159,7 @@ class ChecklistController extends Controller
     public function toggle(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_checklist_manage');
         $checklist = AssetChecklist::findOrFail($id);
         $this->authorizeSocietyRecord($checklist->society_id, $ctx);
 
@@ -168,6 +171,7 @@ class ChecklistController extends Controller
     public function destroy(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_checklist_manage');
         $checklist = AssetChecklist::findOrFail($id);
         $this->authorizeSocietyRecord($checklist->society_id, $ctx);
 
@@ -199,6 +203,7 @@ class ChecklistController extends Controller
     public function submitWebLog(Request $request, int $assetId, int $checklistId)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, ['facility_checklist_submit', 'facility_checklist_manage']);
         $asset = FacilityAsset::findOrFail($assetId);
         $checklist = AssetChecklist::findOrFail($checklistId);
         $this->authorizeSocietyRecord($asset->society_id, $ctx);

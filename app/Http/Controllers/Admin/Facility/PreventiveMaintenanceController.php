@@ -50,6 +50,7 @@ class PreventiveMaintenanceController extends Controller
     public function store(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_pm_manage');
 
         $validated = $request->validate([
             'asset_id'             => 'required|exists:facility_assets,id',
@@ -94,6 +95,7 @@ class PreventiveMaintenanceController extends Controller
     public function update(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_pm_manage');
         $pm = PreventiveMaintenance::findOrFail($id);
         $this->authorizeSocietyRecord($pm->society_id, $ctx);
 
@@ -136,6 +138,7 @@ class PreventiveMaintenanceController extends Controller
     public function complete(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_pm_manage');
         $pm = PreventiveMaintenance::with('asset')->findOrFail($id);
         $this->authorizeSocietyRecord($pm->society_id, $ctx);
 
@@ -156,6 +159,7 @@ class PreventiveMaintenanceController extends Controller
     public function destroy(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_pm_manage');
         $pm = PreventiveMaintenance::findOrFail($id);
         $this->authorizeSocietyRecord($pm->society_id, $ctx);
 
@@ -167,6 +171,7 @@ class PreventiveMaintenanceController extends Controller
     public function sendRemindersNow(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_pm_manage');
         $params = $ctx['societyId'] ? ['--society_id' => $ctx['societyId']] : [];
         Artisan::call('facility:send-pm-reminders', $params);
 

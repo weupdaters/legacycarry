@@ -34,6 +34,7 @@ class BuildingController extends Controller
     public function store(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_building_manage');
 
         $validated = $request->validate([
             'society_id'    => $ctx['isSuperAdmin'] ? 'required|exists:societies,id' : 'nullable',
@@ -63,6 +64,7 @@ class BuildingController extends Controller
     public function update(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_building_manage');
         $building = FacilityBuilding::findOrFail($id);
         $this->authorizeSocietyRecord($building->society_id, $ctx);
 
@@ -83,6 +85,7 @@ class BuildingController extends Controller
     public function destroy(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_building_manage');
         $building = FacilityBuilding::findOrFail($id);
         $this->authorizeSocietyRecord($building->society_id, $ctx);
 
@@ -94,6 +97,7 @@ class BuildingController extends Controller
     public function storeLocation(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_building_manage');
 
         $validated = $request->validate([
             'building_id'  => 'required|exists:facility_buildings,id',
@@ -122,6 +126,7 @@ class BuildingController extends Controller
     public function updateLocation(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_building_manage');
         $location = FacilityLocation::findOrFail($id);
         $this->authorizeSocietyRecord($location->society_id, $ctx);
 
@@ -140,6 +145,7 @@ class BuildingController extends Controller
     public function destroyLocation(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_building_manage');
         $location = FacilityLocation::findOrFail($id);
         $this->authorizeSocietyRecord($location->society_id, $ctx);
 

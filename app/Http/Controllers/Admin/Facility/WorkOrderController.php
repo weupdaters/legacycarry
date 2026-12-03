@@ -56,6 +56,7 @@ class WorkOrderController extends Controller
     public function store(Request $request)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_work_order_manage');
 
         $validated = $request->validate([
             'society_id'   => $ctx['isSuperAdmin'] ? 'required|exists:societies,id' : 'nullable',
@@ -115,6 +116,7 @@ class WorkOrderController extends Controller
     public function update(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_work_order_manage');
         $wo = WorkOrder::findOrFail($id);
         $this->authorizeSocietyRecord($wo->society_id, $ctx);
 
@@ -144,6 +146,7 @@ class WorkOrderController extends Controller
     public function assign(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_work_order_manage');
         $wo = WorkOrder::findOrFail($id);
         $this->authorizeSocietyRecord($wo->society_id, $ctx);
 
@@ -173,6 +176,7 @@ class WorkOrderController extends Controller
     public function start(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, ['facility_work_order_execute', 'facility_work_order_manage']);
         $wo = WorkOrder::findOrFail($id);
         $this->authorizeSocietyRecord($wo->society_id, $ctx);
 
@@ -187,6 +191,7 @@ class WorkOrderController extends Controller
     public function complete(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, ['facility_work_order_execute', 'facility_work_order_manage']);
         $wo = WorkOrder::findOrFail($id);
         $this->authorizeSocietyRecord($wo->society_id, $ctx);
 
@@ -216,6 +221,7 @@ class WorkOrderController extends Controller
     public function verify(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_work_order_manage');
         $wo = WorkOrder::findOrFail($id);
         $this->authorizeSocietyRecord($wo->society_id, $ctx);
 
@@ -230,6 +236,7 @@ class WorkOrderController extends Controller
     public function cancel(Request $request, int $id)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_work_order_manage');
         $wo = WorkOrder::findOrFail($id);
         $this->authorizeSocietyRecord($wo->society_id, $ctx);
 
@@ -244,6 +251,7 @@ class WorkOrderController extends Controller
     public function createFromTicket(Request $request, int $ticketId)
     {
         $ctx = $this->resolveFacilityContext($request);
+        $this->requireFacilityPermission($ctx, 'facility_work_order_manage');
         $ticket = Ticket::findOrFail($ticketId);
         $this->authorizeSocietyRecord($ticket->society_id, $ctx);
 
