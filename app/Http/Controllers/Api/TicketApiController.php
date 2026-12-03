@@ -32,6 +32,9 @@ class TicketApiController extends Controller
             'title' => 'required|string|max:255',
             'description' => 'required|string',
             'priority' => 'nullable|in:low,medium,high,urgent',
+            'building_id' => 'nullable|exists:facility_buildings,id',
+            'location_id' => 'nullable|exists:facility_locations,id',
+            'asset_id' => 'nullable|exists:facility_assets,id',
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ]);
 
@@ -49,7 +52,7 @@ class TicketApiController extends Controller
         try {
             $ticket = $this->ticketService->createTicket(
                 $user,
-                $request->only(['category', 'title', 'description', 'priority']),
+                $request->only(['category', 'title', 'description', 'priority', 'building_id', 'location_id', 'asset_id']),
                 $request->file('attachment')
             );
 
@@ -61,6 +64,9 @@ class TicketApiController extends Controller
                     'id' => $ticket->id,
                     'ticket_number' => $ticket->ticket_number,
                     'society_id' => $ticket->society_id,
+                    'building_id' => $ticket->building_id,
+                    'location_id' => $ticket->location_id,
+                    'asset_id' => $ticket->asset_id,
                     'category' => $ticket->category,
                     'title' => $ticket->title,
                     'description' => $ticket->description,

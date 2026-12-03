@@ -47,6 +47,30 @@
               @enderror
             </div>
 
+            {{-- Optional Building & Asset Link --}}
+            @if(($buildings ?? collect())->count() > 0 || ($assets ?? collect())->count() > 0)
+              <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold">Building / Tower (Optional)</label>
+                  <select name="building_id" class="form-select rounded-3">
+                    <option value="">-- General / Inside Flat --</option>
+                    @foreach($buildings as $bld)
+                      <option value="{{ $bld->id }}" {{ old('building_id') == $bld->id ? 'selected' : '' }}>{{ $bld->name }}</option>
+                    @endforeach
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold">Specific Equipment / Asset (Optional)</label>
+                  <select name="asset_id" class="form-select rounded-3">
+                    <option value="">-- Not Applicable --</option>
+                    @foreach($assets as $ast)
+                      <option value="{{ $ast->id }}" {{ old('asset_id') == $ast->id ? 'selected' : '' }}>{{ $ast->name }} ({{ $ast->asset_code }})</option>
+                    @endforeach
+                  </select>
+                </div>
+              </div>
+            @endif
+
             {{-- Subject / Title --}}
             <div class="mb-3">
               <label class="form-label fw-semibold">Subject / Title <span class="text-danger">*</span></label>

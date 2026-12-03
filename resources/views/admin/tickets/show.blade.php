@@ -209,6 +209,35 @@
         </div>
       </div>
 
+      {{-- Facility Work Order Link Card --}}
+      <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3 border-bottom">
+          <h6 class="fw-bold mb-0"><i class="bi bi-tools me-1 text-primary"></i> Facility & Work Order</h6>
+        </div>
+        <div class="card-body">
+          @if($ticket->building || $ticket->asset)
+            <div class="small mb-2">
+              @if($ticket->building) <div><strong>Building:</strong> {{ $ticket->building->name }}</div> @endif
+              @if($ticket->location) <div><strong>Area:</strong> {{ $ticket->location->name }}</div> @endif
+              @if($ticket->asset) <div><strong>Asset:</strong> {{ $ticket->asset->name }} ({{ $ticket->asset->asset_code }})</div> @endif
+            </div>
+          @endif
+
+          @if($ticket->workOrder)
+            <a href="{{ route('admin.facility.work-orders.show', $ticket->workOrder->id) }}" class="btn btn-primary btn-sm w-100">
+              <i class="bi bi-box-arrow-up-right me-1"></i> View Work Order #{{ $ticket->workOrder->wo_number }}
+            </a>
+          @else
+            <form action="{{ route('admin.facility.work-orders.from-ticket', $ticket->id) }}" method="POST">
+              @csrf
+              <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                <i class="bi bi-wrench-adjustable me-1"></i> Convert to Work Order
+              </button>
+            </form>
+          @endif
+        </div>
+      </div>
+
       {{-- Resident Info Card --}}
       <div class="card shadow-sm border-0 mb-4">
         <div class="card-header bg-white py-3 border-bottom">

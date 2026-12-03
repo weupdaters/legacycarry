@@ -41,6 +41,9 @@ class TicketService
             $ticket = Ticket::create([
                 'ticket_number' => $ticketNumber,
                 'society_id' => $societyId,
+                'building_id' => $data['building_id'] ?? null,
+                'location_id' => $data['location_id'] ?? null,
+                'asset_id' => $data['asset_id'] ?? null,
                 'user_id' => $user->id,
                 'category' => $data['category'],
                 'title' => $data['title'],

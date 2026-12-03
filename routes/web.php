@@ -217,6 +217,54 @@ Route::middleware(['auth','isUser'])->prefix('residents')->name('member.')->grou
     Route::post('/tickets/{id}/close', [\App\Http\Controllers\Member\TicketController::class, 'close'])->name('tickets.close');
     Route::post('/tickets/{id}/status', [\App\Http\Controllers\Member\TicketController::class, 'updateStatus'])->name('tickets.status');
 
+    // Facility & Asset Management (Resident Admin)
+    Route::prefix('facility')->name('facility.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Member\Facility\FacilityDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/export', [\App\Http\Controllers\Member\Facility\FacilityDashboardController::class, 'exportReport'])->name('export');
+
+        Route::get('/buildings', [\App\Http\Controllers\Member\Facility\BuildingController::class, 'index'])->name('buildings.index');
+        Route::post('/buildings', [\App\Http\Controllers\Member\Facility\BuildingController::class, 'store'])->name('buildings.store');
+        Route::put('/buildings/{id}', [\App\Http\Controllers\Member\Facility\BuildingController::class, 'update'])->name('buildings.update')->whereNumber('id');
+        Route::delete('/buildings/{id}', [\App\Http\Controllers\Member\Facility\BuildingController::class, 'destroy'])->name('buildings.destroy')->whereNumber('id');
+        Route::post('/locations', [\App\Http\Controllers\Member\Facility\BuildingController::class, 'storeLocation'])->name('locations.store');
+        Route::delete('/locations/{id}', [\App\Http\Controllers\Member\Facility\BuildingController::class, 'destroyLocation'])->name('locations.destroy')->whereNumber('id');
+        Route::get('/buildings/{buildingId}/locations-ajax', [\App\Http\Controllers\Member\Facility\BuildingController::class, 'locationsAjax'])->name('buildings.locations-ajax')->whereNumber('buildingId');
+
+        Route::get('/assets', [\App\Http\Controllers\Member\Facility\AssetController::class, 'index'])->name('assets.index');
+        Route::get('/assets/create', [\App\Http\Controllers\Member\Facility\AssetController::class, 'create'])->name('assets.create');
+        Route::post('/assets', [\App\Http\Controllers\Member\Facility\AssetController::class, 'store'])->name('assets.store');
+        Route::get('/assets/print-qr', [\App\Http\Controllers\Member\Facility\AssetController::class, 'printQrSheet'])->name('assets.print-qr');
+        Route::get('/assets/{id}', [\App\Http\Controllers\Member\Facility\AssetController::class, 'show'])->name('assets.show')->whereNumber('id');
+        Route::get('/assets/{id}/edit', [\App\Http\Controllers\Member\Facility\AssetController::class, 'edit'])->name('assets.edit')->whereNumber('id');
+        Route::put('/assets/{id}', [\App\Http\Controllers\Member\Facility\AssetController::class, 'update'])->name('assets.update')->whereNumber('id');
+        Route::delete('/assets/{id}', [\App\Http\Controllers\Member\Facility\AssetController::class, 'destroy'])->name('assets.destroy')->whereNumber('id');
+        Route::get('/assets/{id}/qr-download', [\App\Http\Controllers\Member\Facility\AssetController::class, 'downloadQrSvg'])->name('assets.qr-download')->whereNumber('id');
+        Route::post('/assets/{id}/regenerate-qr', [\App\Http\Controllers\Member\Facility\AssetController::class, 'regenerateQr'])->name('assets.regenerate-qr')->whereNumber('id');
+
+        Route::get('/checklists', [\App\Http\Controllers\Member\Facility\ChecklistController::class, 'index'])->name('checklists.index');
+        Route::post('/checklists', [\App\Http\Controllers\Member\Facility\ChecklistController::class, 'store'])->name('checklists.store');
+        Route::patch('/checklists/{id}/toggle', [\App\Http\Controllers\Member\Facility\ChecklistController::class, 'toggle'])->name('checklists.toggle')->whereNumber('id');
+        Route::delete('/checklists/{id}', [\App\Http\Controllers\Member\Facility\ChecklistController::class, 'destroy'])->name('checklists.destroy')->whereNumber('id');
+        Route::get('/checklists/logs', [\App\Http\Controllers\Member\Facility\ChecklistController::class, 'logs'])->name('checklists.logs');
+        Route::post('/assets/{assetId}/checklists/{checklistId}/submit', [\App\Http\Controllers\Member\Facility\ChecklistController::class, 'submitWebLog'])->name('checklists.submit')->whereNumber(['assetId', 'checklistId']);
+
+        Route::get('/preventive-maintenance', [\App\Http\Controllers\Member\Facility\PreventiveMaintenanceController::class, 'index'])->name('pm.index');
+        Route::post('/preventive-maintenance', [\App\Http\Controllers\Member\Facility\PreventiveMaintenanceController::class, 'store'])->name('pm.store');
+        Route::post('/preventive-maintenance/{id}/complete', [\App\Http\Controllers\Member\Facility\PreventiveMaintenanceController::class, 'complete'])->name('pm.complete')->whereNumber('id');
+        Route::delete('/preventive-maintenance/{id}', [\App\Http\Controllers\Member\Facility\PreventiveMaintenanceController::class, 'destroy'])->name('pm.destroy')->whereNumber('id');
+        Route::post('/preventive-maintenance/send-reminders', [\App\Http\Controllers\Member\Facility\PreventiveMaintenanceController::class, 'sendRemindersNow'])->name('pm.send-reminders');
+
+        Route::get('/work-orders', [\App\Http\Controllers\Member\Facility\WorkOrderController::class, 'index'])->name('work-orders.index');
+        Route::post('/work-orders', [\App\Http\Controllers\Member\Facility\WorkOrderController::class, 'store'])->name('work-orders.store');
+        Route::get('/work-orders/{id}', [\App\Http\Controllers\Member\Facility\WorkOrderController::class, 'show'])->name('work-orders.show')->whereNumber('id');
+        Route::post('/work-orders/{id}/assign', [\App\Http\Controllers\Member\Facility\WorkOrderController::class, 'assign'])->name('work-orders.assign')->whereNumber('id');
+        Route::post('/work-orders/{id}/start', [\App\Http\Controllers\Member\Facility\WorkOrderController::class, 'start'])->name('work-orders.start')->whereNumber('id');
+        Route::post('/work-orders/{id}/complete', [\App\Http\Controllers\Member\Facility\WorkOrderController::class, 'complete'])->name('work-orders.complete')->whereNumber('id');
+        Route::post('/work-orders/{id}/verify', [\App\Http\Controllers\Member\Facility\WorkOrderController::class, 'verify'])->name('work-orders.verify')->whereNumber('id');
+        Route::post('/work-orders/{id}/cancel', [\App\Http\Controllers\Member\Facility\WorkOrderController::class, 'cancel'])->name('work-orders.cancel')->whereNumber('id');
+        Route::post('/work-orders/from-ticket/{ticketId}', [\App\Http\Controllers\Member\Facility\WorkOrderController::class, 'createFromTicket'])->name('work-orders.from-ticket')->whereNumber('ticketId');
+    });
+
 });
 
 

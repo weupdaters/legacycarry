@@ -207,13 +207,53 @@
 
 
         {{-- Facility Management --}}
-
-        <li>
-          <a href="javascript:void(0);" class="tp-link" style="opacity: 0.6; cursor: not-allowed;">
-            <i data-feather="settings"></i>
-            <span> Facility Management <small class="badge bg-soft-warning font-10">Soon</small> </span>
-          </a>
-        </li>
+        @if (
+          has_permission('facility_index') ||
+          has_permission('facility_building_manage') ||
+          has_permission('facility_asset_manage') ||
+          has_permission('facility_checklist_manage') ||
+          has_permission('facility_pm_manage') ||
+          has_permission('facility_work_order_manage') ||
+          has_permission('resident_index')
+        )
+          <li class="menu-title mt-2">Facility & Assets</li>
+          <li>
+            <a href="{{ route('member.facility.dashboard') }}" class="tp-link {{ Request::routeIs('member.facility.dashboard') ? 'active' : '' }}">
+              <i data-feather="cpu"></i>
+              <span> Facility Overview </span>
+            </a>
+          </li>
+          <li>
+            <a href="{{ route('member.facility.buildings.index') }}" class="tp-link {{ Request::routeIs('member.facility.buildings.*') ? 'active' : '' }}">
+              <i data-feather="layers"></i>
+              <span> Buildings & Areas </span>
+            </a>
+          </li>
+          <li>
+            <a href="{{ route('member.facility.assets.index') }}" class="tp-link {{ Request::routeIs('member.facility.assets.*') ? 'active' : '' }}">
+              <i data-feather="package"></i>
+              <span> Assets & QR Codes </span>
+            </a>
+          </li>
+          <li>
+            <a href="{{ route('member.facility.checklists.index') }}" class="tp-link {{ Request::routeIs('member.facility.checklists.*') ? 'active' : '' }}">
+              <i data-feather="check-square"></i>
+              <span> Checklists & Logs </span>
+            </a>
+          </li>
+          <li>
+            <a href="{{ route('member.facility.pm.index') }}" class="tp-link {{ Request::routeIs('member.facility.pm.*') ? 'active' : '' }}">
+              <i data-feather="calendar"></i>
+              <span> Preventive / AMC </span>
+            </a>
+          </li>
+          <li>
+            <a href="{{ route('member.facility.work-orders.index') }}" class="tp-link {{ Request::routeIs('member.facility.work-orders.*') ? 'active' : '' }}">
+              <i data-feather="tool"></i>
+              <span> Work Orders </span>
+            </a>
+          </li>
+        @endif
 
 
 

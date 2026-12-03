@@ -12,6 +12,9 @@ class Ticket extends Model
     protected $fillable = [
         'ticket_number',
         'society_id',
+        'building_id',
+        'location_id',
+        'asset_id',
         'user_id',
         'assigned_to',
         'category',
@@ -83,5 +86,25 @@ class Ticket extends Model
     public function replies()
     {
         return $this->hasMany(TicketReply::class)->oldest();
+    }
+
+    public function building()
+    {
+        return $this->belongsTo(FacilityBuilding::class, 'building_id');
+    }
+
+    public function location()
+    {
+        return $this->belongsTo(FacilityLocation::class, 'location_id');
+    }
+
+    public function asset()
+    {
+        return $this->belongsTo(FacilityAsset::class, 'asset_id');
+    }
+
+    public function workOrder()
+    {
+        return $this->hasOne(WorkOrder::class, 'ticket_id')->latestOfMany();
     }
 }

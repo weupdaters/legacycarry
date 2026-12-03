@@ -63,7 +63,7 @@ class TicketController extends Controller
         $admin = auth()->user();
         $adminSocietyId = AmenityBookingService::getUserSocietyId($admin);
 
-        $ticket = Ticket::with(['society', 'user', 'assignee', 'replies.user'])->findOrFail($id);
+        $ticket = Ticket::with(['society', 'user', 'assignee', 'building', 'location', 'asset', 'workOrder', 'replies.user'])->findOrFail($id);
 
         if ($admin->role !== 'super_admin' && (int) $ticket->society_id !== (int) $adminSocietyId) {
             abort(403, 'Unauthorized to view tickets of another society.');

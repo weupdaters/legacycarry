@@ -93,7 +93,15 @@ class TicketController extends Controller
             'Other' => 'General / Other Issue',
         ];
 
-        return view('member.tickets.create', compact('categories'));
+        $societyId = AmenityBookingService::getUserSocietyId(auth()->user()) ?: getSocietyId();
+        $buildings = $societyId
+            ? \App\Models\FacilityBuilding::where('society_id', $societyId)->where('status', 'active')->orderBy('name')->get(['id', 'name'])
+            : collect();
+        $assets = $societyId
+            ? \App\Models\FacilityAsset::where('society_id', $societyId)->where('status', '!=', 'retired')->orderBy('name')->get(['id', 'name', 'asset_code', 'building_id'])
+            : collect();
+
+        return view('member.tickets.create', compact('categories', 'buildings', 'assets'));
     }
 
     /**
@@ -106,6 +114,9 @@ class TicketController extends Controller
             'title' => 'required|string|max:255',
             'description' => 'required|string',
             'priority' => 'nullable|in:low,medium,high,urgent',
+            'building_id' => 'nullable|exists:facility_buildings,id',
+            'location_id' => 'nullable|exists:facility_locations,id',
+            'asset_id' => 'nullable|exists:facility_assets,id',
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ]);
 
@@ -114,7 +125,7 @@ class TicketController extends Controller
         try {
             $ticket = $this->ticketService->createTicket(
                 $user,
-                $request->only(['category', 'title', 'description', 'priority']),
+                $request->only(['category', 'title', 'description', 'priority', 'building_id', 'location_id', 'asset_id']),
                 $request->file('attachment')
             );
 

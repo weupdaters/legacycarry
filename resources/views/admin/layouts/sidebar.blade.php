@@ -196,6 +196,45 @@
           </a>
         </li>
 
+        {{-- ─── FACILITY & ASSET MANAGEMENT ─── --}}
+        <li class="menu-title mt-2">Facility & Assets</li>
+        <li>
+          <a href="{{ route('admin.facility.dashboard') }}" class="tp-link {{ Request::routeIs('admin.facility.dashboard') ? 'active' : '' }}">
+            <i data-feather="cpu"></i>
+            <span>Facility Overview</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ route('admin.facility.buildings.index') }}" class="tp-link {{ Request::routeIs('admin.facility.buildings.*') ? 'active' : '' }}">
+            <i data-feather="layers"></i>
+            <span>Buildings & Areas</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ route('admin.facility.assets.index') }}" class="tp-link {{ Request::routeIs('admin.facility.assets.*') ? 'active' : '' }}">
+            <i data-feather="package"></i>
+            <span>Assets & QR Codes</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ route('admin.facility.checklists.index') }}" class="tp-link {{ Request::routeIs('admin.facility.checklists.*') ? 'active' : '' }}">
+            <i data-feather="check-square"></i>
+            <span>Asset Checklists</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ route('admin.facility.pm.index') }}" class="tp-link {{ Request::routeIs('admin.facility.pm.*') ? 'active' : '' }}">
+            <i data-feather="calendar"></i>
+            <span>Preventive / AMC</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ route('admin.facility.work-orders.index') }}" class="tp-link {{ Request::routeIs('admin.facility.work-orders.*') ? 'active' : '' }}">
+            <i data-feather="tool"></i>
+            <span>Work Orders</span>
+          </a>
+        </li>
+
         {{-- ─── JOB SYSTEM ─── --}}
         <li class="menu-title mt-2">Job System</li>
         <li>

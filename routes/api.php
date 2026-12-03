@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\PollApiController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\FacilityApiController;
 use App\Http\Controllers\Api\GuardController;
 use App\Http\Controllers\Api\GuardShiftController;
 use App\Http\Controllers\Api\JobApplicationController;
@@ -460,6 +461,48 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/admin/tickets', [TicketApiController::class, 'adminIndex']);
         Route::patch('/admin/tickets/{id}/status', [TicketApiController::class, 'adminUpdateStatus']);
         Route::post('/admin/tickets/{id}/assign', [TicketApiController::class, 'adminAssign']);
+
+        // Facility & Asset Management Endpoints
+        Route::prefix('facility')->group(function () {
+            Route::get('/buildings', [FacilityApiController::class, 'buildings']);
+            Route::get('/assets', [FacilityApiController::class, 'assets']);
+            Route::post('/assets/scan', [FacilityApiController::class, 'scanAsset']);
+            Route::get('/assets/{id}', [FacilityApiController::class, 'showAsset'])->whereNumber('id');
+            Route::get('/checklists/logs', [FacilityApiController::class, 'checklistLogs']);
+            Route::get('/checklists/{assetId}', [FacilityApiController::class, 'checklistsForAsset'])->whereNumber('assetId');
+            Route::post('/checklists/submit', [FacilityApiController::class, 'submitChecklist']);
+            Route::get('/preventive-maintenance', [FacilityApiController::class, 'preventiveMaintenances']);
+            Route::post('/preventive-maintenance/{id}/complete', [FacilityApiController::class, 'completePreventiveMaintenance'])->whereNumber('id');
+            Route::get('/work-orders', [FacilityApiController::class, 'workOrders']);
+            Route::post('/work-orders', [FacilityApiController::class, 'storeWorkOrder']);
+            Route::get('/work-orders/{id}', [FacilityApiController::class, 'showWorkOrder'])->whereNumber('id');
+            Route::post('/work-orders/{id}/assign', [FacilityApiController::class, 'assignWorkOrder'])->whereNumber('id');
+            Route::post('/work-orders/{id}/start', [FacilityApiController::class, 'startWorkOrder'])->whereNumber('id');
+            Route::post('/work-orders/{id}/complete', [FacilityApiController::class, 'completeWorkOrder'])->whereNumber('id');
+            Route::post('/work-orders/{id}/verify', [FacilityApiController::class, 'verifyWorkOrder'])->whereNumber('id');
+            Route::get('/guard/vendor-work-orders', [FacilityApiController::class, 'guardVendorVerification']);
+        });
+    });
+
+    // Unversioned aliases
+    Route::prefix('facility')->group(function () {
+        Route::get('/buildings', [FacilityApiController::class, 'buildings']);
+        Route::get('/assets', [FacilityApiController::class, 'assets']);
+        Route::post('/assets/scan', [FacilityApiController::class, 'scanAsset']);
+        Route::get('/assets/{id}', [FacilityApiController::class, 'showAsset'])->whereNumber('id');
+        Route::get('/checklists/logs', [FacilityApiController::class, 'checklistLogs']);
+        Route::get('/checklists/{assetId}', [FacilityApiController::class, 'checklistsForAsset'])->whereNumber('assetId');
+        Route::post('/checklists/submit', [FacilityApiController::class, 'submitChecklist']);
+        Route::get('/preventive-maintenance', [FacilityApiController::class, 'preventiveMaintenances']);
+        Route::post('/preventive-maintenance/{id}/complete', [FacilityApiController::class, 'completePreventiveMaintenance'])->whereNumber('id');
+        Route::get('/work-orders', [FacilityApiController::class, 'workOrders']);
+        Route::post('/work-orders', [FacilityApiController::class, 'storeWorkOrder']);
+        Route::get('/work-orders/{id}', [FacilityApiController::class, 'showWorkOrder'])->whereNumber('id');
+        Route::post('/work-orders/{id}/assign', [FacilityApiController::class, 'assignWorkOrder'])->whereNumber('id');
+        Route::post('/work-orders/{id}/start', [FacilityApiController::class, 'startWorkOrder'])->whereNumber('id');
+        Route::post('/work-orders/{id}/complete', [FacilityApiController::class, 'completeWorkOrder'])->whereNumber('id');
+        Route::post('/work-orders/{id}/verify', [FacilityApiController::class, 'verifyWorkOrder'])->whereNumber('id');
+        Route::get('/guard/vendor-work-orders', [FacilityApiController::class, 'guardVendorVerification']);
     });
 
     // Unversioned aliases

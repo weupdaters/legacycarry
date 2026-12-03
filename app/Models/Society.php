@@ -67,4 +67,24 @@ class Society extends Model
     {
         return $this->hasMany(PollVote::class);
     }
+
+    public function facilityBuildings()
+    {
+        return $this->hasMany(FacilityBuilding::class);
+    }
+
+    public function facilityAssets()
+    {
+        return $this->hasMany(FacilityAsset::class);
+    }
+
+    public function preventiveMaintenances()
+    {
+        return $this->hasMany(PreventiveMaintenance::class);
+    }
+
+    public function workOrders()
+    {
+        return $this->hasMany(WorkOrder::class);
+    }
 }
