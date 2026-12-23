@@ -603,6 +603,37 @@ class Phase0SecurityHardeningTest extends TestCase
         // Invalid QR payload format rejected with 422
         $this->postJson('/api/v1/facility/assets/scan', ['qr_payload' => 'LEGACY_ASSET:../../etc/passwd'])->assertStatus(422);
 
+        // Guard QR scan returns restricted gate-verification payload (no financial/vendor-phone/qr/checklist/log details)
+        Sanctum::actingAs($this->guardA);
+        $guardScan = $this->postJson('/api/v1/facility/assets/scan', ['qr_payload' => 'LEGACY_ASSET:tok-dga-01'])->assertOk();
+        $guardScan->assertJsonPath('data.restricted_guard_view', true)
+            ->assertJsonCount(0, 'data.checklists')
+            ->assertJsonCount(0, 'data.recent_logs');
+        $guardAsset = $guardScan->json('data.asset');
+        $this->assertArrayNotHasKey('purchase_cost', $guardAsset);
+        $this->assertArrayNotHasKey('invoice_url', $guardAsset);
+        $this->assertArrayNotHasKey('amc_vendor_phone', $guardAsset);
+        $this->assertArrayNotHasKey('qr_token', $guardAsset);
+
+        // Technician cannot assign WO to another staff member on create (403), but can create unassigned (201)
+        Sanctum::actingAs($this->staffA1);
+        $this->postJson('/api/v1/facility/work-orders', [
+            'title' => 'Unauthorized reassign on create',
+            'asset_id' => $this->assetA->id,
+            'assigned_to' => $this->staffA2->id,
+        ])->assertStatus(403);
+        $this->postJson('/api/v1/facility/work-orders', [
+            'title' => 'Unassigned tech breakdown report',
+            'asset_id' => $this->assetA->id,
+        ])->assertStatus(201)->assertJsonPath('data.status', 'open');
+
+        // DECIMAL(12,2) validation allows up to 9999999999.99 and rejects overflow (10000000000.00 -> 422)
+        $bigWo = WorkOrder::where('title', 'Unassigned tech breakdown report')->firstOrFail();
+        $this->postJson("/api/v1/facility/work-orders/{$bigWo->id}/complete", ['labor_cost' => 10000000000.00])->assertStatus(422);
+        $this->postJson("/api/v1/facility/work-orders/{$bigWo->id}/complete", ['labor_cost' => 9999999999.99])
+            ->assertOk()
+            ->assertJsonPath('data.total_cost', '9999999999.99');
+
         // Checklist log immutability
         $this->expectException(LogicException::class);
         $chkLog->delete();

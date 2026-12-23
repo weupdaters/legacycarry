@@ -250,6 +250,57 @@ class FacilityApiController extends Controller
             ], 404);
         }
 
+        $user = auth()->user();
+        $isRestrictedGuard = $user->role === 'guard' && !$this->hasPrivilegedFacilityAccess([
+            'facility_asset_show',
+            'facility_asset_index',
+            'facility_asset_edit',
+            'facility_checklist_submit',
+            'facility_checklist_index',
+            'work_order_show',
+            'facility_dashboard_index',
+            'resident_index',
+        ]);
+
+        if ($isRestrictedGuard) {
+            $activeVendorWos = $asset->workOrders()
+                ->whereNotIn('status', ['completed', 'cancelled'])
+                ->whereNotNull('vendor_name')
+                ->take(5)
+                ->get(['id', 'wo_number', 'title', 'status', 'priority', 'vendor_name']);
+
+            $dueVendorPms = $asset->preventiveMaintenances()
+                ->whereIn('status', ['due_soon', 'overdue'])
+                ->whereNotNull('vendor_name')
+                ->orderBy('next_due_date')
+                ->take(3)
+                ->get(['id', 'title', 'vendor_name', 'next_due_date', 'status']);
+
+            return response()->json([
+                'success' => true,
+                'status'  => true,
+                'message' => 'Asset verified for gate security.',
+                'data'    => [
+                    'restricted_guard_view' => true,
+                    'asset'                 => [
+                        'id'              => $asset->id,
+                        'asset_code'      => $asset->asset_code,
+                        'name'            => $asset->name,
+                        'category'        => $asset->category,
+                        'status'          => $asset->status,
+                        'building'        => $asset->building ? ['id' => $asset->building->id, 'name' => $asset->building->name, 'code' => $asset->building->code] : null,
+                        'location'        => $asset->location ? ['id' => $asset->location->id, 'name' => $asset->location->name, 'floor_number' => $asset->location->floor_number] : null,
+                        'amc_vendor_name' => $asset->amc_vendor_name,
+                        'amc_end_date'    => optional($asset->amc_end_date)->format('Y-m-d'),
+                    ],
+                    'checklists'            => [],
+                    'open_work_orders'      => $activeVendorWos,
+                    'recent_logs'           => [],
+                    'upcoming_pms'          => $dueVendorPms,
+                ],
+            ]);
+        }
+
         $checklists = $this->facilityService->getChecklistsForAsset($asset);
         $openWorkOrders = $asset->workOrders()->whereNotIn('status', ['completed', 'cancelled'])->take(5)->get();
         $recentLogs = $asset->checklistLogs()->with('inspector:id,name')->take(5)->get();
@@ -260,12 +311,13 @@ class FacilityApiController extends Controller
             'status'  => true,
             'message' => 'Asset scanned successfully.',
             'data'    => [
-                'asset'            => $asset,
-                'qr_payload'       => $asset->qr_payload,
-                'checklists'       => $checklists,
-                'open_work_orders' => $openWorkOrders,
-                'recent_logs'      => $recentLogs,
-                'upcoming_pms'     => $upcomingPm,
+                'restricted_guard_view' => false,
+                'asset'                 => $asset,
+                'qr_payload'            => $asset->qr_payload,
+                'checklists'            => $checklists,
+                'open_work_orders'      => $openWorkOrders,
+                'recent_logs'           => $recentLogs,
+                'upcoming_pms'          => $upcomingPm,
             ],
         ]);
     }
@@ -606,6 +658,8 @@ class FacilityApiController extends Controller
                 'message' => "Work Order #{$wo->wo_number} created successfully.",
                 'data'    => $wo,
             ], 201);
+        } catch (AuthorizationException $e) {
+            return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 403);
         } catch (InvalidArgumentException $e) {
             return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
         }

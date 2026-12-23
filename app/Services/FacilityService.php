@@ -22,7 +22,7 @@ use InvalidArgumentException;
 
 class FacilityService
 {
-    public const MAX_COST = 99999999.99;
+    public const MAX_COST = 9999999999.99; // Matches SQL DECIMAL(12,2) column precision
     public const ELIGIBLE_STAFF_ROLES = ['labor', 'employee', 'guard', 'resident', 'super_admin'];
 
     public function __construct(protected QrCodeService $qrService)
@@ -666,7 +666,11 @@ class FacilityService
 
             $assignedUser = null;
             if (!empty($data['assigned_to'])) {
-                $assignedUser = User::find($data['assigned_to']);
+                $requestedAssigneeId = (int) $data['assigned_to'];
+                if ($requestedAssigneeId !== (int) $actor->id && !$this->actorHasAnyPermission($actor, ['work_order_assign', 'work_order_edit'])) {
+                    throw new AuthorizationException('You do not have permission to assign work orders to other staff.');
+                }
+                $assignedUser = User::find($requestedAssigneeId);
                 if (!self::isEligibleAssignee($assignedUser, $societyId)) {
                     throw new InvalidArgumentException('Selected assignee must be an active staff or admin member of this society.');
                 }

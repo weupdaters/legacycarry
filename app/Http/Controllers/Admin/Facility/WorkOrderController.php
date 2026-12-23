@@ -89,6 +89,8 @@ class WorkOrderController extends Controller
 
             return redirect()->route($this->routePrefix . '.work-orders.show', $wo->id)
                 ->with('success', "Work Order #{$wo->wo_number} created.");
+        } catch (AuthorizationException $e) {
+            abort(403, $e->getMessage());
         } catch (InvalidArgumentException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
