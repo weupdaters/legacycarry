@@ -61,10 +61,10 @@ class FacilityApiController extends Controller
     protected function canViewFullAssetDetails(): bool
     {
         $user = auth()->user();
-        if (!$user) {
+        if (!$user || $user->role === 'guard') {
             return false;
         }
-        if (in_array($user->role, ['super_admin', 'employee', 'labor', 'guard'], true)) {
+        if (in_array($user->role, ['super_admin', 'employee', 'labor'], true)) {
             return true;
         }
         return $this->hasPrivilegedFacilityAccess([
@@ -251,16 +251,8 @@ class FacilityApiController extends Controller
         }
 
         $user = auth()->user();
-        $isRestrictedGuard = $user->role === 'guard' && !$this->hasPrivilegedFacilityAccess([
-            'facility_asset_show',
-            'facility_asset_index',
-            'facility_asset_edit',
-            'facility_checklist_submit',
-            'facility_checklist_index',
-            'work_order_show',
-            'facility_dashboard_index',
-            'resident_index',
-        ]);
+        // Guards ALWAYS receive the restricted gate-verification payload regardless of any extra permissions
+        $isRestrictedGuard = $user->role === 'guard';
 
         if ($isRestrictedGuard) {
             $activeVendorWos = $asset->workOrders()
@@ -880,25 +872,37 @@ class FacilityApiController extends Controller
             return response()->json(['success' => false, 'status' => false, 'message' => 'Society not assigned.'], 400);
         }
 
+        $user = auth()->user();
+        $isGuardRole = $user->role === 'guard';
+
+        $woCols = $isGuardRole
+            ? ['id', 'wo_number', 'title', 'asset_id', 'building_id', 'vendor_name', 'status', 'priority']
+            : ['id', 'wo_number', 'title', 'asset_id', 'building_id', 'vendor_name', 'vendor_phone', 'status', 'priority'];
+
+        $pmCols = $isGuardRole
+            ? ['id', 'asset_id', 'title', 'vendor_name', 'next_due_date', 'status']
+            : ['id', 'asset_id', 'title', 'vendor_name', 'vendor_phone', 'next_due_date', 'status'];
+
         $activeVendorWos = WorkOrder::with(['asset:id,name,asset_code', 'building:id,name'])
             ->where('society_id', $societyId)
             ->whereNotIn('status', ['completed', 'cancelled'])
             ->whereNotNull('vendor_name')
             ->when($request->filled('wo_number'), fn($q) => $q->where('wo_number', $request->wo_number))
             ->latest()
-            ->get(['id', 'wo_number', 'title', 'asset_id', 'building_id', 'vendor_name', 'vendor_phone', 'status', 'priority']);
+            ->get($woCols);
 
         $dueVendorPms = PreventiveMaintenance::with(['asset:id,name,asset_code'])
             ->where('society_id', $societyId)
             ->whereIn('status', ['due_soon', 'overdue'])
             ->whereNotNull('vendor_name')
             ->orderBy('next_due_date')
-            ->get(['id', 'asset_id', 'title', 'vendor_name', 'vendor_phone', 'next_due_date', 'status']);
+            ->get($pmCols);
 
         return response()->json([
             'success' => true,
             'status'  => true,
             'data'    => [
+                'restricted_guard_view'     => $isGuardRole,
                 'active_vendor_work_orders' => $activeVendorWos,
                 'due_vendor_pms'            => $dueVendorPms,
             ],

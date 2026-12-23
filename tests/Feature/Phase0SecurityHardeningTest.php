@@ -603,7 +603,17 @@ class Phase0SecurityHardeningTest extends TestCase
         // Invalid QR payload format rejected with 422
         $this->postJson('/api/v1/facility/assets/scan', ['qr_payload' => 'LEGACY_ASSET:../../etc/passwd'])->assertStatus(422);
 
-        // Guard QR scan returns restricted gate-verification payload (no financial/vendor-phone/qr/checklist/log details)
+        // Guard QR scan ALWAYS returns restricted payload even if extra permissions exist; vendor_phone hidden in Guard card; showAsset -> 403
+        $extraPermId = Permission::where('permission_code', 'facility_asset_show')->value('id');
+        DB::table('permission_user')->insert(['user_id' => $this->guardA->id, 'permission_id' => $extraPermId]);
+        WorkOrder::create([
+            'wo_number' => 'WO-GUARD-VEND-1', 'society_id' => $this->societyA->id,
+            'asset_id' => $this->assetA->id, 'building_id' => $this->buildingA->id,
+            'title' => 'AMC Vendor Check', 'priority' => 'medium', 'work_type' => 'preventive',
+            'status' => 'assigned', 'vendor_name' => 'PowerCare AMC', 'vendor_phone' => '9876543210',
+            'created_by' => $this->residentAdminA->id,
+        ]);
+
         Sanctum::actingAs($this->guardA);
         $guardScan = $this->postJson('/api/v1/facility/assets/scan', ['qr_payload' => 'LEGACY_ASSET:tok-dga-01'])->assertOk();
         $guardScan->assertJsonPath('data.restricted_guard_view', true)
@@ -614,6 +624,20 @@ class Phase0SecurityHardeningTest extends TestCase
         $this->assertArrayNotHasKey('invoice_url', $guardAsset);
         $this->assertArrayNotHasKey('amc_vendor_phone', $guardAsset);
         $this->assertArrayNotHasKey('qr_token', $guardAsset);
+
+        // Guard cannot call full showAsset (403) and Guard vendor card hides vendor_phone
+        $this->getJson("/api/v1/facility/assets/{$this->assetA->id}")->assertStatus(403);
+        $guardVendorResp = $this->getJson('/api/v1/facility/guard/vendor-work-orders')->assertOk();
+        $guardVendorResp->assertJsonPath('data.restricted_guard_view', true);
+        $firstVendorWo = $guardVendorResp->json('data.active_vendor_work_orders.0');
+        $this->assertSame('PowerCare AMC', $firstVendorWo['vendor_name']);
+        $this->assertArrayNotHasKey('vendor_phone', $firstVendorWo);
+
+        // Privileged Facility Manager still sees vendor_phone & full showAsset
+        Sanctum::actingAs($this->residentAdminA);
+        $this->getJson("/api/v1/facility/assets/{$this->assetA->id}")->assertOk();
+        $mgrVendorResp = $this->getJson('/api/v1/facility/guard/vendor-work-orders')->assertOk();
+        $this->assertArrayHasKey('vendor_phone', $mgrVendorResp->json('data.active_vendor_work_orders.0'));
 
         // Technician cannot assign WO to another staff member on create (403), but can create unassigned (201)
         Sanctum::actingAs($this->staffA1);
