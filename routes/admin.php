@@ -1,6 +1,6 @@
-    <?php
+<?php
 
-    use App\Http\Controllers\Admin\AdminChatController;
+use App\Http\Controllers\Admin\AdminChatController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\ExcelController;
 use App\Http\Controllers\Admin\FlatController;

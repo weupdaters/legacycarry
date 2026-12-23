@@ -29,10 +29,6 @@ class RouteServiceProvider extends ServiceProvider
             Route::middleware('web')
                 ->group(base_path('routes/web.php'));
             // Admin routes -> http://yourapp.test/admin/...
-
-            Route::middleware('web')
-                ->group(base_path('routes/admin.php'));
-
             Route::middleware('web')
                 ->group(base_path('routes/admin.php'));
 
