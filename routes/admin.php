@@ -67,7 +67,7 @@ Route::middleware(['isSuperAdmin'])->prefix('admin')->group(function () {
     Route::get('/employees/{id}/edit', [UserController::class, 'editEmployees'])->name('employees.edit');
     Route::patch('/employees/{id}', [UserController::class, 'updateEmployees'])->name('employees.update');
     Route::get('/employees/{id}/view', [UserController::class, 'viewEmployees'])->name('employees.view');
-    Route::delete('/employees/{id}', [SocietyController::class, 'destroyEmployees'])->name('employees.destroy');
+    Route::delete('/employees/{id}', [UserController::class, 'destroy'])->name('employees.destroy');
     Route::patch('/employees/{id}/update-verification', [UserController::class, 'updateVerification'])->name('employees.update-verification');
     Route::patch('/employees/documents/{id}/update-status', [UserController::class, 'EmpDocsupdateStatus'])->name('admin.empDocs.update-status');
 

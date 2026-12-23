@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Http\Controllers\API;
+namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Pass;
 use App\Models\Vehicle;
+use App\Models\VisitorPass;
 use Illuminate\Http\Request;
 
 class VisitorPassController extends Controller

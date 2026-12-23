@@ -10,6 +10,31 @@ use Illuminate\Support\Str;
 class SettingController extends Controller
 {
     /**
+     * Determine whether a setting contains sensitive credentials.
+     */
+    private function isSensitiveSetting(Setting $setting): bool
+    {
+        if (strtolower((string) $setting->type) === 'password') {
+            return true;
+        }
+
+        $key = strtolower((string) $setting->key);
+        foreach (['secret', 'password', 'private_key', 'api_key', 'server_key', 'client_secret', 'token'] as $needle) {
+            if (str_contains($key, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function canViewSensitive(?Request $request): bool
+    {
+        $user = $request?->user();
+        return $user && $user->role === 'super_admin';
+    }
+
+    /**
      * Display all settings, optionally filtered by group.
      */
     public function index(Request $request)
@@ -21,7 +46,12 @@ class SettingController extends Controller
             $query->where('group', $group);
         }
 
-        $settings = $query->get()->map(function ($s) {
+        $includeSensitive = $this->canViewSensitive($request);
+
+        $settings = $query->get()
+            ->when(!$includeSensitive, fn ($col) => $col->reject(fn (Setting $s) => $this->isSensitiveSetting($s)))
+            ->values()
+            ->map(function ($s) {
             // Decode json values if needed
             $val = $s->value;
             if ($s->type === 'json' && is_string($val)) {
@@ -55,7 +85,7 @@ class SettingController extends Controller
     /**
      * Show a single setting by ID or key.
      */
-    public function show($identifier)
+    public function show(Request $request, $identifier)
     {
         $setting = is_numeric($identifier)
             ? Setting::find($identifier)
@@ -63,6 +93,10 @@ class SettingController extends Controller
 
         if (! $setting) {
             return response()->json(['status' => false, 'message' => 'Setting not found'], 404);
+        }
+
+        if ($this->isSensitiveSetting($setting) && !$this->canViewSensitive($request)) {
+            return response()->json(['status' => false, 'message' => 'Unauthorized access to sensitive setting'], 403);
         }
 
         // Decode JSON if it's stored as JSON in DB
@@ -240,10 +274,15 @@ class SettingController extends Controller
             ->get()
             ->keyBy('key');
 
+        $includeSensitive = $this->canViewSensitive($request);
         $result = [];
         foreach ($keys as $key) {
             if (isset($settings[$key])) {
                 $s = $settings[$key];
+                if ($this->isSensitiveSetting($s) && !$includeSensitive) {
+                    $result[$key] = null;
+                    continue;
+                }
                 $val = $s->value;
                 if ($s->type === 'json' && is_string($val)) {
                     $decoded = json_decode($val, true);

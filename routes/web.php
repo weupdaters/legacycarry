@@ -78,7 +78,7 @@ Route::middleware(['auth','isUser'])->prefix('residents')->name('member.')->grou
     Route::get('/residents/{id}/view', [IndexController::class, 'viewResident'])->name('residents.view');
     Route::patch('/residents/documents/{id}/update-status', [IndexController::class, 'updateStatus'])->name('residents.documents.update-status');
     Route::patch('/residents/{id}/update-verification', [IndexController::class, 'updateVerification'])->name('residents.update-verification');
-    Route::patch('/residents/{id}/toggle-ban', [IndexController::class, 'toggleBan'])->name('toggle-ban');
+    Route::patch('/residents/{id}/toggle-ban', [UserController::class, 'toggleBan'])->name('toggle-ban');
     Route::patch('/residents/vehicles/{id}/update-status', [IndexController::class, 'ResiVehicleUpdateStatus'])->name('resiVehicle.update-status');
 
 
@@ -87,7 +87,7 @@ Route::middleware(['auth','isUser'])->prefix('residents')->name('member.')->grou
     Route::get('/employees/{id}/edit', [UserController::class, 'editEmployees'])->name('employees.edit');
     Route::patch('/employees/{id}', [UserController::class, 'updateEmployees'])->name('employees.update');
     Route::get('/employees/{id}/view', [UserController::class, 'viewEmployees'])->name('employees.view');
-    Route::delete('/employees/{id}', [UserController::class, 'destroyEmployees'])->name('employees.destroy');
+    Route::delete('/employees/{id}', [UserController::class, 'destroy'])->name('employees.destroy');
     Route::patch('/employees/{id}/update-verification', [UserController::class, 'updateVerification'])->name('employees.update-verification');
     Route::patch('/employees/documents/{id}/update-status', [UserController::class, 'updateStatus'])->name('employees.documents.update-status');
 
