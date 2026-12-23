@@ -15,6 +15,10 @@ class SocietyNotificationService
      */
     public static function notifyUser(User $user, string $title, string $message, string $type, array $meta = [], ?string $image = null): void
     {
+        if (!$user->is_active || !empty($user->deleted_at)) {
+            return;
+        }
+
         // 1. AppNotification (notifications table)
         try {
             AppNotification::create([
@@ -85,7 +89,55 @@ class SocietyNotificationService
      */
     public static function notifyAdmins(int $societyId, string $title, string $message, string $type, array $meta = []): void
     {
-        $admins = User::where('role', 'super_admin')->get();
+        $hasPermissionTables = \Illuminate\Support\Facades\Schema::hasTable('permissions')
+            && \Illuminate\Support\Facades\Schema::hasTable('permission_user');
+
+        $facilityModules = [
+            'facility_dashboard',
+            'facility_building',
+            'facility_asset',
+            'facility_checklist',
+            'preventive_maintenance',
+            'work_order',
+        ];
+
+        $adminsQuery = User::where('is_active', true)
+            ->where(function ($dq) {
+                if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'deleted_at')) {
+                    $dq->whereNull('deleted_at');
+                }
+            })
+            ->where(function ($q) use ($societyId, $hasPermissionTables, $facilityModules) {
+                $q->where('role', 'super_admin')
+                    ->orWhere(function ($sq) use ($societyId, $hasPermissionTables, $facilityModules) {
+                        $sq->where(function ($mem) use ($societyId) {
+                            $mem->where('user_society_id', $societyId);
+                            if (\Illuminate\Support\Facades\Schema::hasTable('user_details')) {
+                                $mem->orWhereHas('details', fn ($dq) => $dq->where('society_id', $societyId));
+                            }
+                            if (\Illuminate\Support\Facades\Schema::hasTable('resident_assignments')) {
+                                $mem->orWhereHas('residentAssignment', fn ($rq) => $rq->where('society_id', $societyId));
+                            }
+                        })->where(function ($permQ) use ($hasPermissionTables, $facilityModules) {
+                            if ($hasPermissionTables) {
+                                $permQ->whereExists(function ($sub) use ($facilityModules) {
+                                    $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                                        ->from('permission_user')
+                                        ->join('permissions', 'permissions.id', '=', 'permission_user.permission_id')
+                                        ->whereColumn('permission_user.user_id', 'users.id')
+                                        ->where(function ($pq) use ($facilityModules) {
+                                            $pq->where('permissions.permission_code', 'resident_index')
+                                                ->orWhereIn('permissions.module', $facilityModules);
+                                        });
+                                });
+                            } else {
+                                $permQ->where('role', 'resident');
+                            }
+                        });
+                    });
+            });
+
+        $admins = $adminsQuery->get()->unique('id');
 
         foreach ($admins as $admin) {
             self::notifyUser($admin, $title, $message, $type, $meta);

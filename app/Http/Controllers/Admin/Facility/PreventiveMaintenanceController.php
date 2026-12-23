@@ -65,11 +65,18 @@ class PreventiveMaintenanceController extends Controller
             'vendor_name'          => 'nullable|string|max:150',
             'vendor_phone'         => 'nullable|string|max:40',
             'assigned_to'          => 'nullable|exists:users,id',
-            'estimated_cost'       => 'nullable|numeric|min:0',
+            'estimated_cost'       => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
         ]);
 
         $asset = FacilityAsset::findOrFail($validated['asset_id']);
         $this->authorizeSocietyRecord($asset->society_id, $ctx);
+
+        if (!empty($validated['assigned_to'])) {
+            $assignee = \App\Models\User::find($validated['assigned_to']);
+            if (!FacilityService::isEligibleAssignee($assignee, (int) $asset->society_id)) {
+                return back()->withInput()->with('error', 'Selected assignee must be an active staff or admin member of this society.');
+            }
+        }
 
         PreventiveMaintenance::create([
             'society_id'           => $asset->society_id,
@@ -111,11 +118,18 @@ class PreventiveMaintenanceController extends Controller
             'vendor_name'          => 'nullable|string|max:150',
             'vendor_phone'         => 'nullable|string|max:40',
             'assigned_to'          => 'nullable|exists:users,id',
-            'estimated_cost'       => 'nullable|numeric|min:0',
+            'estimated_cost'       => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
         ]);
 
         $asset = FacilityAsset::findOrFail($validated['asset_id']);
         $this->authorizeSocietyRecord($asset->society_id, $ctx);
+
+        if (!empty($validated['assigned_to'])) {
+            $assignee = \App\Models\User::find($validated['assigned_to']);
+            if (!FacilityService::isEligibleAssignee($assignee, (int) $asset->society_id)) {
+                return back()->withInput()->with('error', 'Selected assignee must be an active staff or admin member of this society.');
+            }
+        }
 
         $pm->update([
             'asset_id'             => $asset->id,
@@ -144,8 +158,8 @@ class PreventiveMaintenanceController extends Controller
         $this->authorizeSocietyRecord($pm->society_id, $ctx);
 
         $validated = $request->validate([
-            'service_date'   => 'nullable|date',
-            'actual_cost'    => 'nullable|numeric|min:0',
+            'service_date'   => 'nullable|date_format:Y-m-d',
+            'actual_cost'    => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
             'notes'          => 'nullable|string|max:1000',
             'log_work_order' => 'nullable|boolean',
         ]);

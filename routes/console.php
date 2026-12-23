@@ -9,4 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('facility:send-pm-reminders')->dailyAt('08:00');
+Schedule::command('facility:prune-idempotency-keys')->dailyAt('02:30');
 

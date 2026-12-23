@@ -42,7 +42,7 @@ Route::post('/user/{id}/language-region', [UserController::class, 'updateLanguag
 Route::post('/register-and-verify', [UserController::class, 'registerAndVerify']);
 Route::post('/send-user-otp', [UserController::class, 'sendPhoneVerification']);
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'active.sanctum'])->group(function () {
     Route::get('/profile', [AuthController::class, 'profile']);
     Route::post('/logout', [AuthController::class, 'logout']);
 });
@@ -87,7 +87,7 @@ Route::post('/settings/batch-get', [SettingController::class, 'batchGet']);
 
 // Other API routes...
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'active.sanctum'])->group(function () {
     //temp user delete account
 
     Route::post('/temp-delete-user', [UserController::class, 'tempdeleteAccount']);

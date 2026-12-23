@@ -25,6 +25,14 @@ class TicketService
                 throw new InvalidArgumentException('You are not assigned to any society.');
             }
 
+            // Enforce strict society isolation & parent-child hierarchy on linked facility IDs
+            $validatedLinks = FacilityService::validateHierarchy(
+                (int) $societyId,
+                !empty($data['building_id']) ? (int) $data['building_id'] : null,
+                !empty($data['location_id']) ? (int) $data['location_id'] : null,
+                !empty($data['asset_id']) ? (int) $data['asset_id'] : null
+            );
+
             // Generate unique human-readable ticket number (e.g. TKT-20261015-A1B2)
             $ticketNumber = 'TKT-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4));
             while (Ticket::where('ticket_number', $ticketNumber)->exists()) {
@@ -41,9 +49,9 @@ class TicketService
             $ticket = Ticket::create([
                 'ticket_number' => $ticketNumber,
                 'society_id' => $societyId,
-                'building_id' => $data['building_id'] ?? null,
-                'location_id' => $data['location_id'] ?? null,
-                'asset_id' => $data['asset_id'] ?? null,
+                'building_id' => $validatedLinks['building_id'],
+                'location_id' => $validatedLinks['location_id'],
+                'asset_id' => $validatedLinks['asset_id'],
                 'user_id' => $user->id,
                 'category' => $data['category'],
                 'title' => $data['title'],

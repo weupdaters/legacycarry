@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use App\Services\AmenityBookingService;
+use App\Services\SecureUploadService;
 use App\Services\TicketService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,6 +48,15 @@ class TicketApiController extends Controller
             ], 422);
         }
 
+        if ($err = SecureUploadService::validateImageOrPdfFile($request->file('attachment'))) {
+            return response()->json([
+                'success' => false,
+                'status' => false,
+                'message' => $err,
+                'errors' => ['attachment' => [$err]],
+            ], 422);
+        }
+
         $user = auth()->user();
 
         try {
@@ -55,6 +65,7 @@ class TicketApiController extends Controller
                 $request->only(['category', 'title', 'description', 'priority', 'building_id', 'location_id', 'asset_id']),
                 $request->file('attachment')
             );
+            $ticket->load(['building:id,name', 'location:id,name', 'asset:id,name,asset_code', 'workOrder:work_orders.id,work_orders.ticket_id,work_orders.wo_number,work_orders.status']);
 
             return response()->json([
                 'success' => true,
@@ -67,6 +78,10 @@ class TicketApiController extends Controller
                     'building_id' => $ticket->building_id,
                     'location_id' => $ticket->location_id,
                     'asset_id' => $ticket->asset_id,
+                    'building' => $ticket->building,
+                    'location' => $ticket->location,
+                    'asset' => $ticket->asset,
+                    'work_order' => $ticket->workOrder,
                     'category' => $ticket->category,
                     'title' => $ticket->title,
                     'description' => $ticket->description,
@@ -81,7 +96,7 @@ class TicketApiController extends Controller
                 'success' => false,
                 'status' => false,
                 'message' => $e->getMessage(),
-            ], 400);
+            ], 422);
         } catch (\Throwable $e) {
             \Log::error('TicketApiController store exception: ' . $e->getMessage());
             return response()->json([
@@ -112,7 +127,7 @@ class TicketApiController extends Controller
 
         $scope = $request->input('scope', ($isResidentAdmin && $societyId) ? 'society' : 'my');
 
-        $query = Ticket::with(['user', 'society'])->latest();
+        $query = Ticket::with(['user', 'society', 'building:id,name', 'location:id,name', 'asset:id,name,asset_code', 'workOrder:work_orders.id,work_orders.ticket_id,work_orders.wo_number,work_orders.status'])->latest();
 
         if ($scope === 'society' && $isResidentAdmin && $societyId) {
             $query->where('society_id', $societyId);
@@ -135,6 +150,13 @@ class TicketApiController extends Controller
                 'id' => $ticket->id,
                 'ticket_number' => $ticket->ticket_number,
                 'society_id' => $ticket->society_id,
+                'building_id' => $ticket->building_id,
+                'location_id' => $ticket->location_id,
+                'asset_id' => $ticket->asset_id,
+                'building' => $ticket->building,
+                'location' => $ticket->location,
+                'asset' => $ticket->asset,
+                'work_order' => $ticket->workOrder,
                 'resident_id' => $ticket->user_id,
                 'resident_name' => $ticket->user?->name,
                 'resident_phone' => $ticket->user?->phone,
@@ -169,7 +191,7 @@ class TicketApiController extends Controller
     public function show($id): JsonResponse
     {
         $user = auth()->user();
-        $ticket = Ticket::with(['society', 'user', 'assignee', 'replies.user'])->find($id);
+        $ticket = Ticket::with(['society', 'user', 'assignee', 'replies.user', 'building:id,name', 'location:id,name', 'asset:id,name,asset_code', 'workOrder:work_orders.id,work_orders.ticket_id,work_orders.wo_number,work_orders.status'])->find($id);
 
         if (!$ticket) {
             return response()->json([
@@ -202,6 +224,13 @@ class TicketApiController extends Controller
                     'id' => $ticket->society->id,
                     'name' => $ticket->society->name,
                 ],
+                'building_id' => $ticket->building_id,
+                'location_id' => $ticket->location_id,
+                'asset_id' => $ticket->asset_id,
+                'building' => $ticket->building,
+                'location' => $ticket->location,
+                'asset' => $ticket->asset,
+                'work_order' => $ticket->workOrder,
                 'resident' => [
                     'id' => $ticket->user->id,
                     'name' => $ticket->user->name,
@@ -253,6 +282,15 @@ class TicketApiController extends Controller
                 'status' => false,
                 'message' => 'Validation error',
                 'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        if ($err = SecureUploadService::validateImageOrPdfFile($request->file('attachment'))) {
+            return response()->json([
+                'success' => false,
+                'status' => false,
+                'message' => $err,
+                'errors' => ['attachment' => [$err]],
             ], 422);
         }
 
@@ -343,7 +381,7 @@ class TicketApiController extends Controller
         $admin = auth()->user();
         $societyId = AmenityBookingService::getUserSocietyId($admin);
 
-        $query = Ticket::with(['user', 'society'])->latest();
+        $query = Ticket::with(['user', 'society', 'building:id,name', 'location:id,name', 'asset:id,name,asset_code', 'workOrder:work_orders.id,work_orders.ticket_id,work_orders.wo_number,work_orders.status'])->latest();
 
         // Society isolation: If not super_admin, force strictly to admin's society
         if ($admin->role !== 'super_admin' || !empty($societyId)) {
@@ -372,6 +410,13 @@ class TicketApiController extends Controller
                 'ticket_number' => $ticket->ticket_number,
                 'society_id' => $ticket->society_id,
                 'society_name' => $ticket->society?->name,
+                'building_id' => $ticket->building_id,
+                'location_id' => $ticket->location_id,
+                'asset_id' => $ticket->asset_id,
+                'building' => $ticket->building,
+                'location' => $ticket->location,
+                'asset' => $ticket->asset,
+                'work_order' => $ticket->workOrder,
                 'resident_id' => $ticket->user?->id,
                 'resident_name' => $ticket->user?->name,
                 'resident_phone' => $ticket->user?->phone,

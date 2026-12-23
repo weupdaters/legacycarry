@@ -32,9 +32,19 @@ class NotificationController extends Controller
             ], 422);
         }
 
-        $user = $request->user();
-        if (!$user && (!empty($input['user_id']) || $request->filled('user_id'))) {
-            $user = User::find($input['user_id'] ?? $request->user_id);
+        $authUser = $request->user();
+        $user = $authUser;
+        if (!empty($input['user_id']) || $request->filled('user_id')) {
+            $requestedUserId = (int) ($input['user_id'] ?? $request->user_id);
+            if ($authUser && $authUser->id !== $requestedUserId && $authUser->role !== 'super_admin') {
+                return response()->json([
+                    'status' => false,
+                    'error' => 'Unauthorized to update another user\'s device token.',
+                ], 403);
+            }
+            if (!$authUser || $authUser->role === 'super_admin') {
+                $user = User::find($requestedUserId);
+            }
         }
 
         if (!$user) {
@@ -44,8 +54,14 @@ class NotificationController extends Controller
             ], 401);
         }
 
-        $user->fcm_token = trim($input['token'] ?? $request->token);
-        $user->save();
+        if (!$user->is_active || !empty($user->deleted_at)) {
+            return response()->json([
+                'status' => false,
+                'error' => 'Cannot register device token for an inactive or deleted account.',
+            ], 403);
+        }
+
+        $user->assignExclusiveFcmToken($input['token'] ?? $request->token);
 
         return response()->json([
             'status' => true,

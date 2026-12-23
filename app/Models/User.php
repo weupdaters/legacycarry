@@ -82,6 +82,86 @@ class User extends Authenticatable
         return $this->role === 'employee';
     }
 
+    /**
+     * Authoritative explicit permission codes assigned via permission_user.
+     * Never mixes legacy fallback flags (such as resident_index) into facility module codes.
+     *
+     * @return array<int, string>
+     */
+    public function permissionCodes(): array
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('permissions') || !\Illuminate\Support\Facades\Schema::hasTable('permission_user')) {
+            return [];
+        }
+
+        return \Illuminate\Support\Facades\DB::table('permission_user')
+            ->join('permissions', 'permissions.id', '=', 'permission_user.permission_id')
+            ->where('permission_user.user_id', $this->id)
+            ->orderBy('permissions.permission_code')
+            ->pluck('permissions.permission_code')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Explicit role/legacy capability flags exposed separately from granular permissions[].
+     *
+     * @param  array<int, string>|null  $codes
+     * @return array<string, bool>
+     */
+    public function apiCapabilities(?array $codes = null): array
+    {
+        $codes = $codes ?? $this->permissionCodes();
+        $facilityModules = [
+            'facility_dashboard',
+            'facility_building',
+            'facility_asset',
+            'facility_checklist',
+            'preventive_maintenance',
+            'work_order',
+        ];
+
+        $hasAnyFacilityPerm = false;
+        if (\Illuminate\Support\Facades\Schema::hasTable('permissions') && \Illuminate\Support\Facades\Schema::hasTable('permission_user')) {
+            $hasAnyFacilityPerm = \Illuminate\Support\Facades\DB::table('permission_user')
+                ->join('permissions', 'permissions.id', '=', 'permission_user.permission_id')
+                ->where('permission_user.user_id', $this->id)
+                ->whereIn('permissions.module', $facilityModules)
+                ->exists();
+        }
+
+        $hasLegacyResidentAdmin = !$hasAnyFacilityPerm && in_array('resident_index', $codes, true);
+
+        return [
+            'is_super_admin'            => $this->role === 'super_admin',
+            'is_staff'                  => in_array($this->role, ['labor', 'employee'], true),
+            'is_guard'                  => $this->role === 'guard',
+            'is_resident'               => in_array($this->role, ['customer', 'resident'], true),
+            'has_facility_permissions'  => $hasAnyFacilityPerm,
+            'legacy_society_admin'      => $hasLegacyResidentAdmin,
+            'can_access_facility_admin' => $this->role === 'super_admin' || $hasAnyFacilityPerm || $hasLegacyResidentAdmin,
+        ];
+    }
+
+    /**
+     * Assign an FCM device token exclusively to this user to prevent stale cross-user
+     * notifications on shared devices.
+     */
+    public function assignExclusiveFcmToken(?string $token): void
+    {
+        $clean = $token !== null ? trim($token) : '';
+        if ($clean === '') {
+            return;
+        }
+
+        static::where('fcm_token', $clean)
+            ->where('id', '!=', $this->id)
+            ->update(['fcm_token' => null]);
+
+        $this->fcm_token = $clean;
+        $this->save();
+    }
+
 
     /* ---------------------------------------------------------
         DETAILS (OLD SYSTEM) – Keep for backward support

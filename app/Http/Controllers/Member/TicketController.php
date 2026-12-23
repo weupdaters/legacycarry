@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Member;
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use App\Services\AmenityBookingService;
+use App\Services\SecureUploadService;
 use App\Services\TicketService;
 use Illuminate\Http\Request;
 
@@ -120,6 +121,10 @@ class TicketController extends Controller
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ]);
 
+        if ($errMsg = SecureUploadService::validateImageOrPdfFile($request->file('attachment'))) {
+            return back()->withInput()->withErrors(['attachment' => $errMsg]);
+        }
+
         $user = auth()->user();
 
         try {
@@ -175,6 +180,10 @@ class TicketController extends Controller
             'message' => 'required|string',
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ]);
+
+        if ($errMsg = SecureUploadService::validateImageOrPdfFile($request->file('attachment'))) {
+            return back()->withInput()->withErrors(['attachment' => $errMsg]);
+        }
 
         $user = auth()->user();
         $societyId = AmenityBookingService::getUserSocietyId($user) ?: getSocietyId();

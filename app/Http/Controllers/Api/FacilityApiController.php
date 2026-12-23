@@ -9,8 +9,11 @@ use App\Models\FacilityAsset;
 use App\Models\FacilityBuilding;
 use App\Models\PreventiveMaintenance;
 use App\Models\WorkOrder;
-use App\Services\AmenityBookingService;
 use App\Services\FacilityService;
+use App\Services\IdempotencyService;
+use App\Services\QrCodeService;
+use App\Services\SecureUploadService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -18,8 +21,11 @@ use InvalidArgumentException;
 
 class FacilityApiController extends Controller
 {
-    public function __construct(protected FacilityService $facilityService)
-    {
+    public function __construct(
+        protected FacilityService $facilityService,
+        protected IdempotencyService $idempotencyService,
+        protected QrCodeService $qrService
+    ) {
     }
 
     protected function resolveUserSociety(Request $request): ?int
@@ -29,7 +35,47 @@ class FacilityApiController extends Controller
             return (int) $request->input('society_id');
         }
 
-        return AmenityBookingService::getUserSocietyId($user) ?: (function_exists('getSocietyId') ? getSocietyId() : null);
+        return FacilityService::resolveSocietyId($user, $request->filled('society_id') ? (int) $request->input('society_id') : null)
+            ?: (function_exists('getSocietyId') ? getSocietyId() : null);
+    }
+
+    protected function hasPrivilegedFacilityAccess(array $permissions = []): bool
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return false;
+        }
+        if ($user->role === 'super_admin') {
+            return true;
+        }
+        if (function_exists('has_permission')) {
+            foreach ($permissions as $perm) {
+                if (has_permission($perm)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    protected function canViewFullAssetDetails(): bool
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return false;
+        }
+        if (in_array($user->role, ['super_admin', 'employee', 'labor', 'guard'], true)) {
+            return true;
+        }
+        return $this->hasPrivilegedFacilityAccess([
+            'facility_asset_show',
+            'facility_asset_index',
+            'facility_asset_edit',
+            'facility_checklist_submit',
+            'facility_dashboard_index',
+            'work_order_index',
+            'resident_index',
+        ]);
     }
 
     protected function ensureSameSociety(int $recordSocietyId, ?int $userSocietyId): ?JsonResponse
@@ -111,6 +157,8 @@ class FacilityApiController extends Controller
             return response()->json(['success' => false, 'status' => false, 'message' => 'Society not assigned.'], 400);
         }
 
+        $isFullAccess = $this->canViewFullAssetDetails();
+
         $assets = FacilityAsset::with(['building:id,name,code', 'location:id,name,floor_number'])
             ->where('society_id', $societyId)
             ->when($request->filled('building_id'), fn($q) => $q->where('building_id', $request->building_id))
@@ -126,11 +174,33 @@ class FacilityApiController extends Controller
             ->orderBy('name')
             ->paginate(20);
 
+        $items = $isFullAccess
+            ? $assets->items()
+            : collect($assets->items())->map(fn (FacilityAsset $a) => [
+                'id'          => $a->id,
+                'name'        => $a->name,
+                'asset_code'  => $a->asset_code,
+                'category'    => $a->category,
+                'building_id' => $a->building_id,
+                'location_id' => $a->location_id,
+                'status'      => $a->status,
+                'building'    => $a->building ? [
+                    'id'   => $a->building->id,
+                    'name' => $a->building->name,
+                    'code' => $a->building->code,
+                ] : null,
+                'location'    => $a->location ? [
+                    'id'           => $a->location->id,
+                    'name'         => $a->location->name,
+                    'floor_number' => $a->location->floor_number,
+                ] : null,
+            ])->values()->all();
+
         return response()->json([
             'success'    => true,
             'status'     => true,
             'message'    => 'Assets fetched successfully.',
-            'data'       => $assets->items(),
+            'data'       => $items,
             'pagination' => [
                 'current_page' => $assets->currentPage(),
                 'last_page'    => $assets->lastPage(),
@@ -159,7 +229,16 @@ class FacilityApiController extends Controller
         }
 
         $societyId = $this->resolveUserSociety($request);
-        $raw = $request->input('qr_payload') ?: $request->input('qr_token');
+        $raw = (string) ($request->input('qr_payload') ?: $request->input('qr_token'));
+        $extracted = $this->qrService->extractToken($raw);
+
+        if (!$this->qrService->isValidTokenOrCode($extracted)) {
+            return response()->json([
+                'success' => false,
+                'status'  => false,
+                'message' => 'Invalid QR code payload format.',
+            ], 422);
+        }
 
         $asset = $this->facilityService->findAssetByQr($raw, auth()->user()->role === 'super_admin' ? null : $societyId);
 
@@ -196,6 +275,14 @@ class FacilityApiController extends Controller
      */
     public function showAsset(Request $request, int $id): JsonResponse
     {
+        if (!$this->canViewFullAssetDetails()) {
+            return response()->json([
+                'success' => false,
+                'status'  => false,
+                'message' => 'Unauthorized to view detailed asset records.',
+            ], 403);
+        }
+
         $asset = FacilityAsset::with(['society:id,name', 'building:id,name,code', 'location:id,name,floor_number'])->find($id);
         if (!$asset) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Asset not found.'], 404);
@@ -253,44 +340,54 @@ class FacilityApiController extends Controller
             'responses'        => 'required',
             'overall_status'   => 'nullable|in:ok,attention_needed,critical',
             'qr_scanned'       => 'nullable|boolean',
-            'latitude'         => 'nullable|numeric',
-            'longitude'        => 'nullable|numeric',
+            'latitude'         => 'nullable|numeric|between:-90,90',
+            'longitude'        => 'nullable|numeric|between:-180,180',
             'notes'            => 'nullable|string|max:1000',
             'raise_work_order' => 'nullable|boolean',
-            'photo'            => 'nullable|image|max:5120',
+            'photo'            => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Validation error', 'errors' => $validator->errors()], 422);
         }
 
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('photo'))) {
+            return response()->json(['success' => false, 'status' => false, 'message' => $errMsg, 'errors' => ['photo' => [$errMsg]]], 422);
+        }
+
         $asset = FacilityAsset::findOrFail($request->input('asset_id'));
         $checklist = AssetChecklist::findOrFail($request->input('checklist_id'));
 
-        if ($err = $this->ensureSameSociety($asset->society_id, $this->resolveUserSociety($request))) {
+        $userSocietyId = $this->resolveUserSociety($request);
+        if ($err = $this->ensureSameSociety($asset->society_id, $userSocietyId)) {
+            return $err;
+        }
+        if ($err = $this->ensureSameSociety($checklist->society_id, $userSocietyId)) {
             return $err;
         }
 
-        try {
-            $result = $this->facilityService->submitChecklist(
-                $asset,
-                $checklist,
-                auth()->user(),
-                $request->only(['responses', 'overall_status', 'qr_scanned', 'latitude', 'longitude', 'notes', 'raise_work_order']),
-                $request->file('photo')
-            );
+        return $this->idempotencyService->execute($request, 'facility.checklists.submit', function () use ($request, $asset, $checklist) {
+            try {
+                $result = $this->facilityService->submitChecklist(
+                    $asset,
+                    $checklist,
+                    auth()->user(),
+                    $request->only(['responses', 'overall_status', 'qr_scanned', 'latitude', 'longitude', 'notes', 'raise_work_order']),
+                    $request->file('photo')
+                );
 
-            return response()->json([
-                'success' => true,
-                'status'  => true,
-                'message' => $result['work_order']
-                    ? "Checklist submitted and Work Order #{$result['work_order']->wo_number} auto-created."
-                    : 'Checklist submitted successfully.',
-                'data'    => $result,
-            ], 201);
-        } catch (InvalidArgumentException $e) {
-            return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
-        }
+                return response()->json([
+                    'success' => true,
+                    'status'  => true,
+                    'message' => $result['work_order']
+                        ? "Checklist submitted and Work Order #{$result['work_order']->wo_number} auto-created."
+                        : 'Checklist submitted successfully.',
+                    'data'    => $result,
+                ], 201);
+            } catch (InvalidArgumentException $e) {
+                return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
+            }
+        });
     }
 
     /**
@@ -378,16 +475,29 @@ class FacilityApiController extends Controller
             return $err;
         }
 
-        $updated = $this->facilityService->completePreventiveMaintenance($pm, auth()->user(), $request->only([
-            'service_date', 'actual_cost', 'notes', 'log_work_order',
-        ]));
-
-        return response()->json([
-            'success' => true,
-            'status'  => true,
-            'message' => 'Preventive maintenance completed.',
-            'data'    => $updated,
+        $validator = Validator::make($request->all(), [
+            'service_date'   => 'nullable|date_format:Y-m-d',
+            'actual_cost'    => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
+            'notes'          => 'nullable|string|max:1000',
+            'log_work_order' => 'nullable|boolean',
         ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'status' => false, 'message' => 'Validation error', 'errors' => $validator->errors()], 422);
+        }
+
+        try {
+            $updated = $this->facilityService->completePreventiveMaintenance($pm, auth()->user(), $validator->validated());
+
+            return response()->json([
+                'success' => true,
+                'status'  => true,
+                'message' => 'Preventive maintenance completed.',
+                'data'    => $updated,
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
+        }
     }
 
     /**
@@ -405,7 +515,27 @@ class FacilityApiController extends Controller
             return response()->json(['success' => false, 'status' => false, 'message' => 'Society not assigned.'], 400);
         }
 
-        $scope = $request->input('scope', 'society');
+        $canViewSocietyWide = $user->role === 'super_admin'
+            || $user->role === 'guard'
+            || $this->hasPrivilegedFacilityAccess([
+                'work_order_index',
+                'work_order_show',
+                'work_order_edit',
+                'work_order_verify',
+                'facility_dashboard_index',
+                'resident_index',
+            ]);
+
+        $requestedScope = $request->input('scope');
+        if ($requestedScope === 'society' && !$canViewSocietyWide) {
+            return response()->json([
+                'success' => false,
+                'status'  => false,
+                'message' => 'Unauthorized to list all society work orders.',
+            ], 403);
+        }
+
+        $scope = $requestedScope ?: ($canViewSocietyWide ? 'society' : 'my');
         $query = WorkOrder::with(['asset:id,name,asset_code', 'building:id,name', 'location:id,name', 'assignee:id,name'])
             ->where('society_id', $societyId)
             ->when($scope === 'my', fn($q) => $q->where('assigned_to', $user->id))
@@ -447,11 +577,15 @@ class FacilityApiController extends Controller
             'description'  => 'nullable|string|max:2000',
             'priority'     => 'nullable|in:low,medium,high,urgent',
             'work_type'    => 'nullable|in:breakdown,preventive,inspection,installation,other',
-            'before_photo' => 'nullable|image|max:5120',
+            'before_photo' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Validation error', 'errors' => $validator->errors()], 422);
+        }
+
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('before_photo'))) {
+            return response()->json(['success' => false, 'status' => false, 'message' => $errMsg, 'errors' => ['before_photo' => [$errMsg]]], 422);
         }
 
         $societyId = $this->resolveUserSociety($request);
@@ -495,6 +629,13 @@ class FacilityApiController extends Controller
             return $err;
         }
 
+        $user = auth()->user();
+        $canViewAny = in_array($user->role, ['super_admin', 'guard'], true)
+            || $this->hasPrivilegedFacilityAccess(['work_order_index', 'work_order_show', 'work_order_edit', 'work_order_verify', 'facility_dashboard_index', 'resident_index']);
+        if (!$canViewAny && (int) $wo->assigned_to !== (int) $user->id && (int) $wo->created_by !== (int) $user->id) {
+            return response()->json(['success' => false, 'status' => false, 'message' => 'Unauthorized to view this work order.'], 403);
+        }
+
         return response()->json(['success' => true, 'status' => true, 'data' => $wo]);
     }
 
@@ -516,14 +657,26 @@ class FacilityApiController extends Controller
             return $err;
         }
 
+        $validator = Validator::make($request->all(), [
+            'assigned_to'  => 'nullable|exists:users,id',
+            'vendor_name'  => 'nullable|string|max:150',
+            'vendor_phone' => 'nullable|string|max:40',
+            'notes'        => 'nullable|string|max:500',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'status' => false, 'message' => 'Validation error', 'errors' => $validator->errors()], 422);
+        }
+
+        $validated = $validator->validated();
+
         try {
             $updated = $this->facilityService->assignWorkOrder(
                 $wo,
                 auth()->user(),
-                $request->input('assigned_to'),
-                $request->input('vendor_name'),
-                $request->input('vendor_phone'),
-                $request->input('notes')
+                isset($validated['assigned_to']) ? (int) $validated['assigned_to'] : null,
+                $validated['vendor_name'] ?? null,
+                $validated['vendor_phone'] ?? null,
+                $validated['notes'] ?? null
             );
 
             return response()->json(['success' => true, 'status' => true, 'message' => 'Work order assigned.', 'data' => $updated]);
@@ -550,9 +703,22 @@ class FacilityApiController extends Controller
             return $err;
         }
 
+        $validator = Validator::make($request->all(), [
+            'before_photo' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
+            'notes'        => 'nullable|string|max:1000',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'status' => false, 'message' => 'Validation error', 'errors' => $validator->errors()], 422);
+        }
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('before_photo'))) {
+            return response()->json(['success' => false, 'status' => false, 'message' => $errMsg, 'errors' => ['before_photo' => [$errMsg]]], 422);
+        }
+
         try {
             $updated = $this->facilityService->startWorkOrder($wo, auth()->user(), $request->file('before_photo'), $request->input('notes'));
             return response()->json(['success' => true, 'status' => true, 'message' => 'Work started.', 'data' => $updated]);
+        } catch (AuthorizationException $e) {
+            return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 403);
         } catch (InvalidArgumentException $e) {
             return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
         }
@@ -576,18 +742,38 @@ class FacilityApiController extends Controller
             return $err;
         }
 
-        try {
-            $updated = $this->facilityService->completeWorkOrder(
-                $wo,
-                auth()->user(),
-                $request->only(['spare_parts_used', 'labor_cost', 'parts_cost', 'resolution_notes', 'auto_verify']),
-                $request->file('after_photo')
-            );
-
-            return response()->json(['success' => true, 'status' => true, 'message' => 'Work order marked completed.', 'data' => $updated]);
-        } catch (InvalidArgumentException $e) {
-            return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
+        $validator = Validator::make($request->all(), [
+            'spare_parts_used' => 'nullable',
+            'labor_cost'       => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
+            'parts_cost'       => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
+            'resolution_notes' => 'nullable|string|max:2000',
+            'auto_verify'      => 'nullable|boolean',
+            'after_photo'      => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'status' => false, 'message' => 'Validation error', 'errors' => $validator->errors()], 422);
         }
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('after_photo'))) {
+            return response()->json(['success' => false, 'status' => false, 'message' => $errMsg, 'errors' => ['after_photo' => [$errMsg]]], 422);
+        }
+
+        return $this->idempotencyService->execute($request, "facility.work_orders.{$id}.complete", function () use ($request, $wo) {
+            try {
+                // Never trust client-supplied total_cost; server strictly recalculates inside lockForUpdate transaction
+                $updated = $this->facilityService->completeWorkOrder(
+                    $wo,
+                    auth()->user(),
+                    $request->only(['spare_parts_used', 'labor_cost', 'parts_cost', 'resolution_notes', 'auto_verify']),
+                    $request->file('after_photo')
+                );
+
+                return response()->json(['success' => true, 'status' => true, 'message' => 'Work order marked completed.', 'data' => $updated]);
+            } catch (AuthorizationException $e) {
+                return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 403);
+            } catch (InvalidArgumentException $e) {
+                return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
+            }
+        });
     }
 
     /**
@@ -608,12 +794,21 @@ class FacilityApiController extends Controller
             return $err;
         }
 
-        try {
-            $updated = $this->facilityService->verifyWorkOrder($wo, auth()->user(), $request->input('resolution_notes'));
-            return response()->json(['success' => true, 'status' => true, 'message' => 'Work order verified & closed.', 'data' => $updated]);
-        } catch (InvalidArgumentException $e) {
-            return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
+        $validator = Validator::make($request->all(), [
+            'resolution_notes' => 'nullable|string|max:2000',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'status' => false, 'message' => 'Validation error', 'errors' => $validator->errors()], 422);
         }
+
+        return $this->idempotencyService->execute($request, "facility.work_orders.{$id}.verify", function () use ($request, $wo) {
+            try {
+                $updated = $this->facilityService->verifyWorkOrder($wo, auth()->user(), $request->input('resolution_notes'));
+                return response()->json(['success' => true, 'status' => true, 'message' => 'Work order verified & closed.', 'data' => $updated]);
+            } catch (InvalidArgumentException $e) {
+                return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
+            }
+        });
     }
 
     /**

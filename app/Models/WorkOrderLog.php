@@ -11,12 +11,31 @@ class WorkOrderLog extends Model
 
     protected $fillable = [
         'work_order_id',
+        'society_id',
         'user_id',
+        'actor_role',
         'action',
         'from_status',
         'to_status',
         'notes',
+        'source',
+        'metadata',
     ];
+
+    protected $casts = [
+        'metadata' => 'array',
+    ];
+
+    protected static function booted(): void
+    {
+        static::updating(function () {
+            throw new \LogicException('Work order audit logs are immutable and cannot be modified.');
+        });
+
+        static::deleting(function () {
+            throw new \LogicException('Work order audit logs are immutable and cannot be deleted.');
+        });
+    }
 
     public function workOrder()
     {

@@ -30,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
            'isSuperAdmin' => \App\Http\Middleware\IsSuperAdmin::class,
            'isUser' => \App\Http\Middleware\UserMiddleware::class,
+           'active.sanctum' => \App\Http\Middleware\EnsureActiveSanctumUser::class,
         ]);
         
     })

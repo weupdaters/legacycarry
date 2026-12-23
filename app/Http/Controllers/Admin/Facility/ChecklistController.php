@@ -8,6 +8,7 @@ use App\Models\AssetChecklist;
 use App\Models\AssetChecklistLog;
 use App\Models\FacilityAsset;
 use App\Services\FacilityService;
+use App\Services\SecureUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -132,6 +133,13 @@ class ChecklistController extends Controller
             return back()->withInput()->with('error', 'Select either a specific Asset or an Asset Category.');
         }
 
+        if (!empty($validated['asset_id'])) {
+            $asset = FacilityAsset::findOrFail($validated['asset_id']);
+            if ((int) $asset->society_id !== (int) $checklist->society_id) {
+                return back()->withInput()->with('error', 'Selected asset belongs to another society.');
+            }
+        }
+
         $items = [];
         foreach ($validated['items'] as $idx => $item) {
             $items[] = [
@@ -209,13 +217,18 @@ class ChecklistController extends Controller
         $asset = FacilityAsset::findOrFail($assetId);
         $checklist = AssetChecklist::findOrFail($checklistId);
         $this->authorizeSocietyRecord($asset->society_id, $ctx);
+        $this->authorizeSocietyRecord($checklist->society_id, $ctx);
 
         $request->validate([
             'responses'      => 'required|array',
             'overall_status' => 'required|in:ok,attention_needed,critical',
-            'photo'          => 'nullable|image|max:5120',
+            'photo'          => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
             'notes'          => 'nullable|string|max:1000',
         ]);
+
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('photo'))) {
+            return back()->withInput()->withErrors(['photo' => $errMsg]);
+        }
 
         try {
             $result = $this->facilityService->submitChecklist(

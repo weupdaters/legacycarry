@@ -48,9 +48,11 @@ class SendPreventiveMaintenanceReminders extends Command
                 $body,
                 'facility_pm_reminder',
                 [
-                    'pm_id'    => (string) $pm->id,
-                    'asset_id' => (string) $pm->asset_id,
-                    'status'   => $pm->status,
+                    'screen'       => 'facility_pm_detail',
+                    'pm_id'        => (string) $pm->id,
+                    'asset_id'     => (string) $pm->asset_id,
+                    'status'       => $pm->status,
+                    'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
                 ]
             );
 
@@ -61,9 +63,11 @@ class SendPreventiveMaintenanceReminders extends Command
                     $body,
                     'facility_pm_reminder',
                     [
-                        'pm_id'    => (string) $pm->id,
-                        'asset_id' => (string) $pm->asset_id,
-                        'status'   => $pm->status,
+                        'screen'       => 'facility_pm_detail',
+                        'pm_id'        => (string) $pm->id,
+                        'asset_id'     => (string) $pm->asset_id,
+                        'status'       => $pm->status,
+                        'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
                     ]
                 );
             }

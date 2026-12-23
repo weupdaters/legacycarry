@@ -49,4 +49,16 @@ class QrCodeService
 
         return $trimmed;
     }
+
+    /**
+     * Validate extracted QR token or asset_code format (blocks control chars, XSS, SQL/path injection).
+     */
+    public function isValidTokenOrCode(string $token): bool
+    {
+        if ($token === '' || strlen($token) < 3 || strlen($token) > 100) {
+            return false;
+        }
+
+        return (bool) preg_match('/^[A-Za-z0-9\-_]+$/', $token);
+    }
 }

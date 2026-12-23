@@ -14,6 +14,7 @@ class AssetChecklistLog extends Model
         'asset_id',
         'society_id',
         'user_id',
+        'actor_role',
         'responses',
         'photo_path',
         'qr_scanned',
@@ -21,14 +22,28 @@ class AssetChecklistLog extends Model
         'longitude',
         'overall_status',
         'notes',
+        'source',
+        'metadata',
         'inspected_at',
     ];
 
     protected $casts = [
         'responses'    => 'array',
         'qr_scanned'   => 'boolean',
+        'metadata'     => 'array',
         'inspected_at' => 'datetime:Y-m-d H:i:s',
     ];
+
+    protected static function booted(): void
+    {
+        static::updating(function () {
+            throw new \LogicException('Checklist inspection audit logs are immutable and cannot be modified.');
+        });
+
+        static::deleting(function () {
+            throw new \LogicException('Checklist inspection audit logs are immutable and cannot be deleted.');
+        });
+    }
 
     protected $appends = [
         'photo_url',

@@ -47,7 +47,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    'expiration' => is_numeric(env('SANCTUM_TOKEN_EXPIRATION'))
+        ? (int) env('SANCTUM_TOKEN_EXPIRATION')
+        : 43200,
 
     /*
     |--------------------------------------------------------------------------

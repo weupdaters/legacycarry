@@ -111,9 +111,8 @@ class UserController extends Controller
 
 
 
-        // ✅ Save device token (important)
-        $user->fcm_token = $request->device_token;
-        $user->save();
+        // Save device token exclusively to prevent wrong-user pushes on shared devices
+        $user->assignExclusiveFcmToken($request->device_token);
 
         // OPTIONAL (recommended): revoke old tokens
         $user->tokens()->delete();
@@ -141,6 +140,8 @@ class UserController extends Controller
 
         // Generate auth token
         $token = $user->createToken('auth_token')->plainTextToken;
+        $permissions = $user->permissionCodes();
+        $capabilities = $user->apiCapabilities($permissions);
 
         return response()->json([
             'status' => true,
@@ -158,6 +159,8 @@ class UserController extends Controller
                     ? $user->employee_details
                     : $user->user_details,
             ],
+            'permissions' => $permissions,
+            'capabilities' => $capabilities,
             'token' => $token,
         ]);
     }
@@ -748,21 +751,65 @@ class UserController extends Controller
             ], 404);
         }
 
-        // already deleted check
-        if ($user->deleted_at) {
-            return response()->json([
-                'status' => false,
-                'message' => 'User already deleted',
-            ]);
-        }
+        $result = DB::transaction(function () use ($user) {
+            $locked = User::where('id', $user->id)->lockForUpdate()->first();
+            if (!$locked) {
+                return ['status' => false, 'code' => 404, 'message' => 'User not found'];
+            }
 
-        $user->deleted_at = now();
-        $user->save();
+            if ($locked->deleted_at) {
+                return ['status' => false, 'code' => 409, 'message' => 'User already deleted'];
+            }
+
+            // Collect only personal user-owned file paths (never facility/audit trail photos)
+            $candidatePaths = [];
+            if (!empty($locked->avatar)) {
+                $candidatePaths[] = $locked->avatar;
+            }
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('user_documents')) {
+                $docPaths = UserDocument::where('user_id', $locked->id)->pluck('file_path')->filter()->all();
+                $candidatePaths = array_merge($candidatePaths, $docPaths);
+                UserDocument::where('user_id', $locked->id)->delete();
+            }
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('employees')) {
+                $employee = Employee::where('user_id', $locked->id)->first();
+                if ($employee) {
+                    if (!empty($employee->id_proof_path)) {
+                        $candidatePaths[] = $employee->id_proof_path;
+                    }
+                    if (!empty($employee->selfie_path)) {
+                        $candidatePaths[] = $employee->selfie_path;
+                    }
+                    $employee->update([
+                        'id_proof_path' => null,
+                        'selfie_path'   => null,
+                    ]);
+                }
+            }
+
+            // Deactivate account, clear push token & avatar reference, stamp deletion timestamp
+            $locked->is_active = false;
+            $locked->fcm_token = null;
+            $locked->avatar = null;
+            $locked->deleted_at = now();
+            $locked->save();
+
+            // Revoke all Sanctum tokens immediately
+            if (\Illuminate\Support\Facades\Schema::hasTable('personal_access_tokens')) {
+                $locked->tokens()->delete();
+            }
+
+            // Queue personal file cleanup strictly AFTER DB commit (protects shared & audit files)
+            \App\Jobs\PurgeDeletedUserFilesJob::dispatch($locked->id, $candidatePaths)->afterCommit();
+
+            return ['status' => true, 'code' => 200, 'message' => 'Account deleted, sessions revoked, and personal data cleanup queued.'];
+        });
 
         return response()->json([
-            'status' => true,
-            'message' => 'User deleted successfully',
-        ]);
-
+            'status' => $result['status'],
+            'message' => $result['message'],
+        ], $result['code']);
     }
 }

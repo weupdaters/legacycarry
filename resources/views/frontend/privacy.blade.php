@@ -172,7 +172,8 @@
         <li>Vehicle entry and exit timestamps and records</li>
         <li>Service booking history and provider interactions</li>
         <li>Device information (type, OS, app version)</li>
-        <li>IP address and approximate location (for service proximity)</li>
+        <li>IP address and approximate location (for service proximity), plus optional foreground GPS check-in coordinates captured only at the moment a staff member submits an on-site facility equipment inspection (no background location tracking)</li>
+        <li>Facility equipment &amp; maintenance proof photographs (non-biometric photos of society machinery, common areas, and completed maintenance work taken by staff during checklists and work orders)</li>
       </ul>
     </div>
 
@@ -238,7 +239,7 @@
           Settings &gt; Delete Account &gt; Confirmation Dialog ("Are you sure you want to delete this account?")
         </p>
       </div>
-      <p>Upon confirming account deletion, your session is terminated, your account is immediately deactivated, and your profile photos, credentials, and personal records are permanently and irreversibly purged from our active databases.</p>
+      <p>Upon confirming account deletion, your active sessions and authentication tokens are immediately revoked, your push notification token is cleared, your account is deactivated, and your personal profile photos, credentials, and identity documents are permanently queued for irreversible purge from our storage (excluding any shared files). Anonymized society facility maintenance and inspection audit logs (such as equipment checklist readings, timestamps, and work order cost records) may be retained strictly for society safety, compliance, and financial accounting purposes.</p>
       <p>To exercise any other rights or request manual deletion assistance, contact us at <strong>info@legacycarry.com</strong>. We will respond within 30 days.</p>
     </div>
 
@@ -261,6 +262,7 @@
         <li><strong>No Third-Party Sharing:</strong> We do <strong>NOT</strong> sell, rent, disclose, or share user photographs with any third parties, advertisers, or external commercial entities.</li>
         <li><strong>Secure Storage:</strong> Stored securely in our encrypted cloud storage database with restricted, role-based administrative access controls and TLS/SSL encryption.</li>
         <li><strong>Retention:</strong> Retained only while the user's account remains active. We do not retain photos beyond the active lifecycle of your account.</li>
+        <li><strong>Facility Maintenance Proof Photos:</strong> Non-biometric photos of society equipment (lifts, generators, pumps, panels) and common areas uploaded during facility checklists or work orders contain no facial geometry scanning, are never shared with advertisers, and are retained as part of the society's operational maintenance history.</li>
         <li><strong>Account Deletion:</strong> Users can delete their account and associated data at any time directly within the app by navigating to <strong>Settings &gt; Delete Account</strong>. Upon account deletion, the user's photos, profile data, and personal records are permanently and irreversibly purged.</li>
       </ul>
 

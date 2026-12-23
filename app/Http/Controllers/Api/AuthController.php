@@ -49,9 +49,15 @@ class AuthController extends Controller
                 ], 200);
             }
 
+            if (!$user->is_active || !empty($user->deleted_at)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Your account is inactive or deleted. Please contact support.',
+                ], 403);
+            }
+
             if ($deviceToken) {
-                $user->fcm_token = trim($deviceToken);
-                $user->save();
+                $user->assignExclusiveFcmToken($deviceToken);
             }
 
             // Make avatar full URL
@@ -78,11 +84,15 @@ class AuthController extends Controller
             }
 
             $token = $user->createToken('auth_token')->plainTextToken;
+            $permissions = $user->permissionCodes();
+            $capabilities = $user->apiCapabilities($permissions);
 
             return response()->json([
                 'status' => true,
                 'message' => 'Login successful',
                 'user' => $user,
+                'permissions' => $permissions,
+                'capabilities' => $capabilities,
                 'fcm_token' => $user->fcm_token,
                 'token' => $token,
             ]);
@@ -121,14 +131,13 @@ class AuthController extends Controller
                 return response()->json(['status' => false, 'message' => 'User not found'], 200);
             }
 
-            //check user is active
-            if ($user->is_active !== '1' && $user->is_active !== 1 && $user->is_active !== true) {
-                return response()->json(['status' => false, 'message' => 'User is not active'], 200);
+            //check user is active and not deleted
+            if (!$user->is_active || !empty($user->deleted_at)) {
+                return response()->json(['status' => false, 'message' => 'User is inactive or deleted'], 403);
             }
 
             if ($deviceToken) {
-                $user->fcm_token = trim($deviceToken);
-                $user->save();
+                $user->assignExclusiveFcmToken($deviceToken);
             }
 
             // Make avatar full URL
@@ -155,11 +164,15 @@ class AuthController extends Controller
             }
 
             $token = $user->createToken('auth_token')->plainTextToken;
+            $permissions = $user->permissionCodes();
+            $capabilities = $user->apiCapabilities($permissions);
 
             return response()->json([
                 'status' => true,
                 'message' => 'Login successful',
                 'user' => $user,
+                'permissions' => $permissions,
+                'capabilities' => $capabilities,
                 'fcm_token' => $user->fcm_token,
                 'token' => $token,
             ]);
@@ -176,7 +189,17 @@ class AuthController extends Controller
      */
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        if ($user) {
+            $token = $user->currentAccessToken();
+            if ($token instanceof \Laravel\Sanctum\PersonalAccessToken) {
+                $token->delete();
+            }
+            if (!empty($user->fcm_token)) {
+                $user->fcm_token = null;
+                $user->save();
+            }
+        }
 
         return response()->json([
             'status' => true,
@@ -225,9 +248,14 @@ class AuthController extends Controller
             $user->user_details = $userDetail;
         }
 
+        $permissions = $user->permissionCodes();
+        $capabilities = $user->apiCapabilities($permissions);
+
         return response()->json([
             'status' => true,
             'user' => $user,
+            'permissions' => $permissions,
+            'capabilities' => $capabilities,
             'fcm_token' => $user->fcm_token,
         ], 200);
     }

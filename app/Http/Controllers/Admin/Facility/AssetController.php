@@ -9,7 +9,9 @@ use App\Models\FacilityBuilding;
 use App\Models\FacilityLocation;
 use App\Services\FacilityService;
 use App\Services\QrCodeService;
+use App\Services\SecureUploadService;
 use Illuminate\Http\Request;
+use InvalidArgumentException;
 
 class AssetController extends Controller
 {
@@ -108,23 +110,28 @@ class AssetController extends Controller
             'amc_end_date'     => 'nullable|date',
             'status'           => 'required|in:' . implode(',', array_keys(FacilityAsset::STATUSES)),
             'invoice'          => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
-            'photo'            => 'nullable|image|max:5120',
+            'photo'            => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
             'notes'            => 'nullable|string|max:2000',
         ]);
 
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('photo'))) {
+            return back()->withInput()->withErrors(['photo' => $errMsg]);
+        }
+        if ($errMsg = SecureUploadService::validateImageOrPdfFile($request->file('invoice'))) {
+            return back()->withInput()->withErrors(['invoice' => $errMsg]);
+        }
+
         $societyId = $ctx['isSuperAdmin'] ? (int) $validated['society_id'] : (int) $ctx['societyId'];
 
-        if (!empty($validated['building_id'])) {
-            $b = FacilityBuilding::findOrFail($validated['building_id']);
-            if ((int) $b->society_id !== $societyId) {
-                return back()->withInput()->with('error', 'Selected building does not belong to the chosen society.');
-            }
-        }
-        if (!empty($validated['location_id'])) {
-            $loc = FacilityLocation::findOrFail($validated['location_id']);
-            if ((int) $loc->society_id !== $societyId) {
-                return back()->withInput()->with('error', 'Selected location does not belong to the chosen society.');
-            }
+        try {
+            $hierarchy = FacilityService::validateHierarchy(
+                $societyId,
+                !empty($validated['building_id']) ? (int) $validated['building_id'] : null,
+                !empty($validated['location_id']) ? (int) $validated['location_id'] : null,
+                null
+            );
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
         }
 
         $assetCode = !empty($validated['asset_code'])
@@ -136,8 +143,8 @@ class AssetController extends Controller
 
         $asset = FacilityAsset::create([
             'society_id'       => $societyId,
-            'building_id'      => $validated['building_id'] ?? null,
-            'location_id'      => $validated['location_id'] ?? null,
+            'building_id'      => $hierarchy['building_id'],
+            'location_id'      => $hierarchy['location_id'],
             'asset_code'       => $assetCode,
             'qr_token'         => $this->facilityService->generateQrToken(),
             'name'             => $validated['name'],
@@ -237,11 +244,31 @@ class AssetController extends Controller
             'amc_end_date'     => 'nullable|date',
             'status'           => 'required|in:' . implode(',', array_keys(FacilityAsset::STATUSES)),
             'invoice'          => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
-            'photo'            => 'nullable|image|max:5120',
+            'photo'            => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
             'notes'            => 'nullable|string|max:2000',
         ]);
 
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('photo'))) {
+            return back()->withInput()->withErrors(['photo' => $errMsg]);
+        }
+        if ($errMsg = SecureUploadService::validateImageOrPdfFile($request->file('invoice'))) {
+            return back()->withInput()->withErrors(['invoice' => $errMsg]);
+        }
+
+        try {
+            $hierarchy = FacilityService::validateHierarchy(
+                (int) $asset->society_id,
+                !empty($validated['building_id']) ? (int) $validated['building_id'] : null,
+                !empty($validated['location_id']) ? (int) $validated['location_id'] : null,
+                null
+            );
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
         $updateData = collect($validated)->except(['invoice', 'photo'])->toArray();
+        $updateData['building_id'] = $hierarchy['building_id'];
+        $updateData['location_id'] = $hierarchy['location_id'];
         if ($request->hasFile('invoice')) {
             $updateData['invoice_path'] = $request->file('invoice')->store('facility/invoices', 'public');
         }
@@ -279,8 +306,10 @@ class AssetController extends Controller
         $filename = 'QR_' . preg_replace('/[^A-Za-z0-9\-_]/', '_', $asset->asset_code) . '.svg';
 
         return response($svg, 200, [
-            'Content-Type'        => 'image/svg+xml',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Content-Type'            => 'image/svg+xml',
+            'Content-Disposition'     => 'attachment; filename="' . $filename . '"',
+            'X-Content-Type-Options'  => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'",
         ]);
     }
 

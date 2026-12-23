@@ -9,6 +9,8 @@ use App\Models\FacilityBuilding;
 use App\Models\Ticket;
 use App\Models\WorkOrder;
 use App\Services\FacilityService;
+use App\Services\SecureUploadService;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 
@@ -71,8 +73,12 @@ class WorkOrderController extends Controller
             'description'  => 'nullable|string|max:2000',
             'priority'     => 'required|in:low,medium,high,urgent',
             'work_type'    => 'required|in:' . implode(',', array_keys(WorkOrder::WORK_TYPES)),
-            'before_photo' => 'nullable|image|max:5120',
+            'before_photo' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
+
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('before_photo'))) {
+            return back()->withInput()->withErrors(['before_photo' => $errMsg]);
+        }
 
         $societyId = $ctx['isSuperAdmin'] ? (int) $validated['society_id'] : (int) $ctx['societyId'];
 
@@ -131,16 +137,30 @@ class WorkOrderController extends Controller
             'building_id' => 'nullable|exists:facility_buildings,id',
         ]);
 
+        try {
+            $hierarchy = FacilityService::validateHierarchy(
+                (int) $wo->society_id,
+                !empty($validated['building_id']) ? (int) $validated['building_id'] : null,
+                null,
+                !empty($validated['asset_id']) ? (int) $validated['asset_id'] : null
+            );
+        } catch (InvalidArgumentException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        $validated['building_id'] = $hierarchy['building_id'];
+        $validated['asset_id'] = $hierarchy['asset_id'];
+
         $wo->update($validated);
 
-        \App\Models\WorkOrderLog::create([
-            'work_order_id' => $wo->id,
-            'user_id'       => $ctx['user']->id,
-            'action'        => 'updated',
-            'from_status'   => $wo->status,
-            'to_status'     => $wo->status,
-            'notes'         => 'Work order details updated.',
-        ]);
+        $this->facilityService->recordWorkOrderLog(
+            $wo,
+            $ctx['user'],
+            'updated',
+            $wo->status,
+            $wo->status,
+            'Work order details updated.'
+        );
 
         return back()->with('success', 'Work order updated.');
     }
@@ -182,9 +202,19 @@ class WorkOrderController extends Controller
         $wo = WorkOrder::findOrFail($id);
         $this->authorizeSocietyRecord($wo->society_id, $ctx);
 
+        $request->validate([
+            'before_photo' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
+            'notes'        => 'nullable|string|max:1000',
+        ]);
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('before_photo'))) {
+            return back()->withErrors(['before_photo' => $errMsg]);
+        }
+
         try {
             $this->facilityService->startWorkOrder($wo, $ctx['user'], $request->file('before_photo'), $request->input('notes'));
             return back()->with('success', 'Work order marked In Progress.');
+        } catch (AuthorizationException $e) {
+            abort(403, $e->getMessage());
         } catch (InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -198,16 +228,20 @@ class WorkOrderController extends Controller
         $this->authorizeSocietyRecord($wo->society_id, $ctx);
 
         $validated = $request->validate([
-            'labor_cost'                 => 'nullable|numeric|min:0',
-            'parts_cost'                 => 'nullable|numeric|min:0',
+            'labor_cost'                 => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
+            'parts_cost'                 => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
             'spare_parts_used'           => 'nullable|array',
             'spare_parts_used.*.name'    => 'nullable|string|max:150',
-            'spare_parts_used.*.qty'     => 'nullable|numeric|min:1',
-            'spare_parts_used.*.unit_cost' => 'nullable|numeric|min:0',
-            'after_photo'                => 'nullable|image|max:5120',
+            'spare_parts_used.*.qty'     => 'nullable|numeric|gt:0|max:100000',
+            'spare_parts_used.*.unit_cost' => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
+            'after_photo'                => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
             'resolution_notes'           => 'nullable|string|max:2000',
             'auto_verify'                => 'nullable|boolean',
         ]);
+
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('after_photo'))) {
+            return back()->withInput()->withErrors(['after_photo' => $errMsg]);
+        }
 
         try {
             $this->facilityService->completeWorkOrder($wo, $ctx['user'], array_merge($validated, [
@@ -215,6 +249,8 @@ class WorkOrderController extends Controller
             ]), $request->file('after_photo'));
 
             return back()->with('success', 'Work order completion recorded.');
+        } catch (AuthorizationException $e) {
+            abort(403, $e->getMessage());
         } catch (InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }

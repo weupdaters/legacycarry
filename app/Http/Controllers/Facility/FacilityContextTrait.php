@@ -106,12 +106,29 @@ trait FacilityContextTrait
 
     protected function staffUsersForSociety(?int $societyId)
     {
-        return User::where(function ($q) use ($societyId) {
-            if ($societyId) {
-                $q->where('user_society_id', $societyId)
-                  ->orWhereHas('residentAssignment', fn($rq) => $rq->where('society_id', $societyId));
-            }
-            $q->orWhere('role', 'super_admin');
-        })->orderBy('name')->get(['id', 'name', 'role', 'phone']);
+        return User::where('is_active', true)
+            ->where(function ($dq) {
+                if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'deleted_at')) {
+                    $dq->whereNull('deleted_at');
+                }
+            })
+            ->whereIn('role', ['labor', 'employee', 'guard', 'resident', 'super_admin'])
+            ->where(function ($q) use ($societyId) {
+                if ($societyId) {
+                    $q->where('user_society_id', $societyId);
+                    if (\Illuminate\Support\Facades\Schema::hasTable('user_details')) {
+                        $q->orWhereHas('details', fn($dq) => $dq->where('society_id', $societyId));
+                    }
+                    if (\Illuminate\Support\Facades\Schema::hasTable('resident_assignments')) {
+                        $q->orWhereHas('residentAssignment', fn($rq) => $rq->where('society_id', $societyId));
+                    }
+                    if (\Illuminate\Support\Facades\Schema::hasTable('employees') && \Illuminate\Support\Facades\Schema::hasTable('flats')) {
+                        $q->orWhereHas('employee.flat', fn($fq) => $fq->where('society_id', $societyId));
+                    }
+                }
+                $q->orWhere('role', 'super_admin');
+            })
+            ->orderBy('name')
+            ->get(['id', 'name', 'role', 'phone']);
     }
 }
