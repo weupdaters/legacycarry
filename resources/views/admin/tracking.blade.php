@@ -293,6 +293,7 @@ document.addEventListener('DOMContentLoaded', function () {
         setInterval(updateClock, 1000);
     }
 
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
     const liveFeedUrl = "{{ route('admin.live-feed') }}";
 
     window.refreshTrackingPageNow = function () {
@@ -311,7 +312,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 // Update sidebar live counter
                 document.querySelectorAll('.sidebar-live-count').forEach(el => {
-                    el.innerHTML = '<span class="pulse-dot-admin bg-white me-1" style="width:5px;height:5px;"></span>' + data.count + ' Live';
+                    el.innerHTML = '<span class="pulse-dot-admin bg-white me-1" style="width:5px;height:5px;"></span>' + esc(data.count) + ' Live';
                 });
 
                 // Update users list
@@ -327,27 +328,34 @@ document.addEventListener('DOMContentLoaded', function () {
                     } else {
                         let html = '';
                         data.users.forEach(u => {
+                            const nameText = esc(u.name || 'User');
+                            const initial = esc((u.name || 'U').charAt(0));
+                            const roleText = esc(u.role);
+                            const socText = esc(u.society);
+                            const flatHtml = u.flat ? ' • Flat ' + esc(u.flat) : '';
+                            const epRaw = String(u.last_endpoint || '');
+                            const epTrim = epRaw.length > 30 ? epRaw.substring(0, 30) + '...' : epRaw;
                             html += `
                             <div class="list-group-item px-3 py-3 border-0 border-bottom d-flex align-items-center justify-content-between">
                                 <div class="d-flex align-items-center min-width-0">
                                     <div class="position-relative me-3 flex-shrink-0">
                                         <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold fs-13" style="width:38px;height:38px;">
-                                            ${(u.name || 'U').charAt(0)}
+                                            ${initial}
                                         </div>
                                         <span class="position-absolute bottom-0 end-0 bg-success border border-white rounded-circle" style="width:10px;height:10px;"></span>
                                     </div>
                                     <div class="min-width-0">
                                         <div class="d-flex align-items-center gap-1 mb-1">
-                                            <p class="mb-0 fw-bold text-dark fs-13 text-truncate">${u.name}</p>
-                                            <span class="badge badge-subtle-primary fs-9 px-1">${u.role}</span>
+                                            <p class="mb-0 fw-bold text-dark fs-13 text-truncate">${nameText}</p>
+                                            <span class="badge badge-subtle-primary fs-9 px-1">${roleText}</span>
                                         </div>
-                                        <p class="mb-0 text-muted fs-11 text-truncate">${u.society} ${u.flat ? '• Flat ' + u.flat : ''}</p>
-                                        ${u.last_endpoint ? `<code class="text-primary fs-10">${u.last_endpoint.length > 30 ? u.last_endpoint.substring(0, 30) + '...' : u.last_endpoint}</code>` : ''}
+                                        <p class="mb-0 text-muted fs-11 text-truncate">${socText}${flatHtml}</p>
+                                        ${epRaw ? `<code class="text-primary fs-10">${esc(epTrim)}</code>` : ''}
                                     </div>
                                 </div>
                                 <div class="text-end ms-2 flex-shrink-0">
                                     <span class="badge bg-success-subtle text-success fs-10 fw-semibold d-block mb-1">● Online</span>
-                                    <span class="text-muted fs-10">${u.last_seen}</span>
+                                    <span class="text-muted fs-10">${esc(u.last_seen)}</span>
                                 </div>
                             </div>`;
                         });
@@ -365,31 +373,33 @@ document.addEventListener('DOMContentLoaded', function () {
                         data.activities.forEach(a => {
                             const methodColors = { 'GET':'success', 'POST':'primary', 'PUT':'warning', 'PATCH':'info', 'DELETE':'danger' };
                             const mColor = methodColors[a.method] || 'secondary';
-                            const devBadge = (a.device_type && a.device_type.includes('Mobile'))
+                            const devBadge = (a.device_type && String(a.device_type).includes('Mobile'))
                                 ? `<span class="badge bg-info-subtle text-info fs-10 px-2 py-1"><i data-feather="smartphone" class="icon-xxs me-1"></i>Mobile App</span>`
                                 : `<span class="badge bg-secondary-subtle text-secondary fs-10 px-2 py-1"><i data-feather="monitor" class="icon-xxs me-1"></i>Web</span>`;
-                            const statusBadge = a.status_code >= 200 && a.status_code < 300
-                                ? `<span class="badge bg-success-subtle text-success fs-10 fw-bold">${a.status_code} OK</span>`
-                                : `<span class="badge bg-warning-subtle text-warning fs-10 fw-bold">${a.status_code}</span>`;
+                            const code = Number(a.status_code) || 0;
+                            const statusBadge = code >= 200 && code < 300
+                                ? `<span class="badge bg-success-subtle text-success fs-10 fw-bold">${esc(code)} OK</span>`
+                                : `<span class="badge bg-warning-subtle text-warning fs-10 fw-bold">${esc(code)}</span>`;
 
-                            const epShort = a.endpoint.length > 28 ? a.endpoint.substring(0, 28) + '...' : a.endpoint;
+                            const epRaw = String(a.endpoint || '');
+                            const epShort = epRaw.length > 28 ? epRaw.substring(0, 28) + '...' : epRaw;
 
                             rows += `
                             <tr>
                                 <td class="ps-3">
                                     <div class="d-flex align-items-center gap-2">
-                                        <span class="badge bg-${mColor}-subtle text-${mColor} fw-bold fs-10 px-2 py-1">${a.method}</span>
-                                        <code class="text-dark fs-11 fw-semibold">${epShort}</code>
+                                        <span class="badge bg-${mColor}-subtle text-${mColor} fw-bold fs-10 px-2 py-1">${esc(a.method)}</span>
+                                        <code class="text-dark fs-11 fw-semibold">${esc(epShort)}</code>
                                     </div>
                                 </td>
                                 <td>
-                                    <span class="fw-semibold text-dark fs-12 d-block">${a.user_name}</span>
+                                    <span class="fw-semibold text-dark fs-12 d-block">${esc(a.user_name)}</span>
                                 </td>
                                 <td>${devBadge}</td>
                                 <td>${statusBadge}</td>
                                 <td class="text-end pe-3">
-                                    <span class="text-dark fw-bold fs-11 d-block">${a.response_time_ms ? Math.round(a.response_time_ms) + ' ms' : '< 1 ms'}</span>
-                                    <span class="text-muted fs-10">${a.time_ago}</span>
+                                    <span class="text-dark fw-bold fs-11 d-block">${a.response_time_ms ? Math.round(Number(a.response_time_ms)) + ' ms' : '< 1 ms'}</span>
+                                    <span class="text-muted fs-10">${esc(a.time_ago)}</span>
                                 </td>
                             </tr>`;
                         });

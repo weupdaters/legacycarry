@@ -505,7 +505,7 @@ class IndexController extends Controller
 
         return view('pages.index', [
             'title' => $page->label,
-            'content' => $page->value,
+            'content' => \App\Helpers\HtmlSanitizer::clean($page->value),
         ]);
     }
 

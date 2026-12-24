@@ -42,8 +42,6 @@ class TicketService
             $attachmentPath = null;
             if ($attachment instanceof UploadedFile) {
                 $attachmentPath = $attachment->store('tickets', 'public');
-            } elseif (is_string($attachment) && !empty($attachment)) {
-                $attachmentPath = $attachment;
             }
 
             $ticket = Ticket::create([
@@ -210,11 +208,15 @@ class TicketService
     }
 
     /**
-     * Assign ticket to an admin or staff member.
+     * Assign ticket to an active staff or admin member within the ticket's society.
      */
     public function assignTicket(Ticket $ticket, User $admin, int $assigneeId): Ticket
     {
-        $assignee = User::findOrFail($assigneeId);
+        $assignee = User::find($assigneeId);
+        if (!FacilityService::isEligibleAssignee($assignee, (int) $ticket->society_id)) {
+            throw new InvalidArgumentException('Selected assignee must be an active staff or admin member of this society.');
+        }
+
         $ticket->update(['assigned_to' => $assignee->id]);
 
         SocietyNotificationService::notifyUser(
@@ -222,7 +224,14 @@ class TicketService
             "Ticket #{$ticket->ticket_number} Assigned to You",
             "You have been assigned to handle ticket: {$ticket->title}",
             'ticket_assigned',
-            ['ticket_id' => $ticket->id]
+            [
+                'screen'       => 'report_details',
+                'type'         => 'ticket_assigned',
+                'ticket_id'    => (string) $ticket->id,
+                'report_id'    => (string) $ticket->id,
+                'reference'    => (string) $ticket->ticket_number,
+                'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
+            ]
         );
 
         return $ticket;

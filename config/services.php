@@ -49,4 +49,13 @@ return [
         'base_url' => env('CASHFREE_PAYOUT_BASE_URL', (in_array(strtolower(env('CASHFREE_PAYOUT_ENV', env('CASHFREE_ENV', 'sandbox'))), ['production', 'live']) ? 'https://payout-api.cashfree.com' : 'https://payout-gamma.cashfree.com')),
     ],
 
+    'smswala' => [
+        'url' => env('SMSWALA_API_URL', 'https://sms.smswala.in/app/smsapi/index.php'),
+        'key' => env('SMSWALA_API_KEY'),
+        'campaign' => env('SMSWALA_CAMPAIGN', '16867'),
+        'routeid' => env('SMSWALA_ROUTE_ID', '30'),
+        'senderid' => env('SMSWALA_SENDER_ID', 'LCARRY'),
+        'template_id' => env('SMSWALA_TEMPLATE_ID', '1707177407603964179'),
+    ],
+
 ];

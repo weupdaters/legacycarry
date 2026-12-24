@@ -207,14 +207,18 @@
 
                                 @default
                                     @if(in_array($setting->key, ['razorpay_key', 'razorpay_secret', 'cashfree_app_id', 'cashfree_secret_key']))
+                                        @php
+                                            $isGatewaySecret = in_array($setting->key, ['razorpay_secret', 'cashfree_secret_key'], true);
+                                        @endphp
                                         <div class="gateway-field {{ str_contains($setting->key, 'razorpay') ? 'razorpay-fields' : 'cashfree-fields' }}"
                                              style="display: {{ ($setting->key == 'razorpay_key' || $setting->key == 'razorpay_secret') && ($groupSettings->where('key', 'payment_gateway')->first()->value ?? '') != 'razorpay' ? 'none' : '' }};
                                                     {{ ($setting->key == 'cashfree_app_id' || $setting->key == 'cashfree_secret_key') && ($groupSettings->where('key', 'payment_gateway')->first()->value ?? '') != 'cashfree' ? 'none' : '' }}">
-                                            <input type="{{ $setting->type }}"
+                                            <input type="{{ $isGatewaySecret ? 'password' : $setting->type }}"
                                                    class="form-control pro-input"
-                                                   value="{{ $setting->value }}"
+                                                   value="{{ $isGatewaySecret ? '' : $setting->value }}"
                                                    name="{{ $setting->key }}"
-                                                   placeholder="{{ $setting->key == 'razorpay_key' ? 'Razorpay API Key' : ($setting->key == 'razorpay_secret' ? 'Razorpay Secret Key' : ($setting->key == 'cashfree_app_id' ? 'Cashfree App ID' : 'Cashfree Secret Key')) }}">
+                                                   autocomplete="off"
+                                                   placeholder="{{ $isGatewaySecret ? (!empty($setting->value) ? '•••••••• (configured — leave blank to keep existing)' : 'Enter secret key') : ($setting->key == 'razorpay_key' ? 'Razorpay API Key' : 'Cashfree App ID') }}">
                                             <small class="text-muted mt-1 d-block">
                                                 <i class="fas fa-key me-1"></i>
                                                 @if(str_contains($setting->key, 'razorpay'))
@@ -327,12 +331,14 @@
                                                        placeholder="e.g. TESTXXXXXXXXXX or CF_APP_XXX">
                                             </div>
                                             <div class="mb-2">
+                                                @php $hasSandboxCfSecret = !empty($settings['payment']->where('key', 'cashfree_sandbox_secret_key')->first()->value ?? $settings['payment']->where('key', 'cashfree_secret_key')->first()->value ?? null); @endphp
                                                 <label class="fw-semibold mb-1 small">Sandbox Secret Key</label>
-                                                <input type="password" 
-                                                       class="form-control pro-input" 
+                                                <input type="password"
+                                                       class="form-control pro-input"
                                                        name="cashfree_sandbox_secret_key"
-                                                       value="{{ $settings['payment']->where('key', 'cashfree_sandbox_secret_key')->first()->value ?? ($settings['payment']->where('key', 'cashfree_secret_key')->first()->value ?? '') }}"
-                                                       placeholder="Sandbox Secret Key">
+                                                       value=""
+                                                       autocomplete="off"
+                                                       placeholder="{{ $hasSandboxCfSecret ? '•••••••• (configured — leave blank to keep)' : 'Sandbox Secret Key' }}">
                                             </div>
                                             <small class="text-muted d-block mt-2">
                                                 <i class="fas fa-external-link-alt me-1"></i>Get from <a href="https://sandbox.cashfree.com" target="_blank">Cashfree Sandbox Dashboard</a>
@@ -357,12 +363,14 @@
                                                        placeholder="e.g. CF_APP_XXXXXXXXXXXX">
                                             </div>
                                             <div class="mb-2">
+                                                @php $hasLiveCfSecret = !empty($settings['payment']->where('key', 'cashfree_live_secret_key')->first()->value ?? $settings['payment']->where('key', 'cashfree_secret_key')->first()->value ?? null); @endphp
                                                 <label class="fw-semibold mb-1 small">Production Secret Key</label>
-                                                <input type="password" 
-                                                       class="form-control pro-input" 
+                                                <input type="password"
+                                                       class="form-control pro-input"
                                                        name="cashfree_live_secret_key"
-                                                       value="{{ $settings['payment']->where('key', 'cashfree_live_secret_key')->first()->value ?? ($settings['payment']->where('key', 'cashfree_secret_key')->first()->value ?? '') }}"
-                                                       placeholder="Production Secret Key">
+                                                       value=""
+                                                       autocomplete="off"
+                                                       placeholder="{{ $hasLiveCfSecret ? '•••••••• (configured — leave blank to keep)' : 'Production Secret Key' }}">
                                             </div>
                                             <small class="text-muted d-block mt-2">
                                                 <i class="fas fa-external-link-alt me-1"></i>Get from <a href="https://merchant.cashfree.com" target="_blank">Cashfree Merchant Dashboard</a>
@@ -372,9 +380,8 @@
                                 </div>
                             </div>
 
-                            <!-- Fallback Direct Keys (Hidden / Auto-synced) -->
+                            <!-- Fallback Direct Key (App ID only — secrets never rendered into HTML) -->
                             <input type="hidden" name="cashfree_app_id" value="{{ $settings['payment']->where('key', 'cashfree_app_id')->first()->value ?? '' }}">
-                            <input type="hidden" name="cashfree_secret_key" value="{{ $settings['payment']->where('key', 'cashfree_secret_key')->first()->value ?? '' }}">
                         </div>
                     </div>
 
@@ -397,21 +404,25 @@
                             </div>
 
                             <div class="mb-3">
+                                @php $hasRzpSecret = !empty($settings['payment']->where('key', 'razorpay_secret')->first()->value ?? null); @endphp
                                 <label class="fw-semibold mb-1">Razorpay Key Secret</label>
-                                <input type="password" 
-                                       class="form-control pro-input" 
+                                <input type="password"
+                                       class="form-control pro-input"
                                        name="razorpay_secret"
-                                       value="{{ $settings['payment']->where('key', 'razorpay_secret')->first()->value ?? '' }}"
-                                       placeholder="Your secret key">
+                                       value=""
+                                       autocomplete="off"
+                                       placeholder="{{ $hasRzpSecret ? '•••••••• (configured — leave blank to keep)' : 'Your secret key' }}">
                             </div>
 
                             <div class="mb-3">
+                                @php $hasRzpWebhookSecret = !empty($settings['payment']->where('key', 'razorpay_webhook_secret')->first()->value ?? null); @endphp
                                 <label class="fw-semibold mb-1">Webhook Secret</label>
-                                <input type="password" 
-                                       class="form-control pro-input" 
+                                <input type="password"
+                                       class="form-control pro-input"
                                        name="razorpay_webhook_secret"
-                                       value="{{ $settings['payment']->where('key', 'razorpay_webhook_secret')->first()->value ?? '' }}"
-                                       placeholder="Webhook secret key">
+                                       value=""
+                                       autocomplete="off"
+                                       placeholder="{{ $hasRzpWebhookSecret ? '•••••••• (configured — leave blank to keep)' : 'Webhook secret key' }}">
                             </div>
 
                             <div class="alert alert-warning p-3">
@@ -559,12 +570,14 @@
                                                    placeholder="Enter Live Client ID">
                                         </div>
                                         <div class="mb-2">
+                                            @php $hasLivePayoutSecret = !empty(\App\Models\Setting::getValue('cashfree_payout_live_client_secret') ?: config('services.cashfree_payout.client_secret')); @endphp
                                             <label class="fw-semibold mb-1 small">Live Client Secret</label>
-                                            <input type="password" 
-                                                   class="form-control pro-input" 
+                                            <input type="password"
+                                                   class="form-control pro-input"
                                                    name="cashfree_payout_live_client_secret"
-                                                   value="{{ \App\Models\Setting::getValue('cashfree_payout_live_client_secret', env('CASHFREE_PAYOUT_CLIENT_SECRET', '')) }}"
-                                                   placeholder="Enter Live Client Secret">
+                                                   value=""
+                                                   autocomplete="off"
+                                                   placeholder="{{ $hasLivePayoutSecret ? '•••••••• (configured — leave blank to keep)' : 'Enter Live Client Secret' }}">
                                         </div>
                                     </div>
                                 </div>
@@ -586,12 +599,14 @@
                                                    placeholder="Enter Sandbox Client ID">
                                         </div>
                                         <div class="mb-2">
+                                            @php $hasSandboxPayoutSecret = !empty(\App\Models\Setting::getValue('cashfree_payout_sandbox_client_secret') ?: env('CASHFREE_PAYOUT_SANDBOX_CLIENT_SECRET')); @endphp
                                             <label class="fw-semibold mb-1 small">Sandbox Client Secret</label>
-                                            <input type="password" 
-                                                   class="form-control pro-input" 
+                                            <input type="password"
+                                                   class="form-control pro-input"
                                                    name="cashfree_payout_sandbox_client_secret"
-                                                   value="{{ \App\Models\Setting::getValue('cashfree_payout_sandbox_client_secret', env('CASHFREE_PAYOUT_SANDBOX_CLIENT_SECRET', '')) }}"
-                                                   placeholder="Enter Sandbox Client Secret">
+                                                   value=""
+                                                   autocomplete="off"
+                                                   placeholder="{{ $hasSandboxPayoutSecret ? '•••••••• (configured — leave blank to keep)' : 'Enter Sandbox Client Secret' }}">
                                         </div>
                                     </div>
                                 </div>
@@ -623,9 +638,8 @@
                             <span id="test-payout-result" class="small"></span>
                         </div>
 
-                        <!-- Sync fallback inputs -->
-                        <input type="hidden" name="cashfree_payout_client_id" value="{{ \App\Models\Setting::getValue('cashfree_payout_live_client_id', env('CASHFREE_PAYOUT_CLIENT_ID', '')) }}">
-                        <input type="hidden" name="cashfree_payout_client_secret" value="{{ \App\Models\Setting::getValue('cashfree_payout_live_client_secret', env('CASHFREE_PAYOUT_CLIENT_SECRET', '')) }}">
+                        <!-- Sync fallback ID (secret never rendered into HTML) -->
+                        <input type="hidden" name="cashfree_payout_client_id" value="{{ \App\Models\Setting::getValue('cashfree_payout_live_client_id', config('services.cashfree_payout.client_id', '')) }}">
                     </div>
 
                     <!-- Direct Send Money Payout Tool Card -->
@@ -1420,11 +1434,12 @@ $(function () {
             method: "POST",
             data: { _token: "{{ csrf_token() }}" },
             success: function(resp) {
+                const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
                 $btn.prop('disabled', false).html('<i class="fas fa-plug me-1"></i> Test Live Payout Connection');
                 if (resp.success) {
-                    $res.html('<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i>' + resp.message + '</span>');
+                    $res.html('<span class="text-success fw-bold"><i class="fas fa-check-circle me-1"></i>' + esc(resp.message) + '</span>');
                 } else {
-                    $res.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>' + (resp.message || 'Authorization failed') + '</span>');
+                    $res.html('<span class="text-danger fw-bold"><i class="fas fa-exclamation-triangle me-1"></i>' + esc(resp.message || 'Authorization failed') + '</span>');
                 }
             },
             error: function(xhr) {
@@ -1491,6 +1506,7 @@ $(function () {
             method: "POST",
             data: data,
             success: function(resp) {
+                const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
                 $btn.prop('disabled', false).html('<i class="fas fa-paper-plane me-1"></i> ⚡ Send Money Payout Now');
                 if (resp.success) {
                     const st = (resp.status || 'SUCCESS').toUpperCase();
@@ -1499,12 +1515,12 @@ $(function () {
                         <div class="alert alert-success border shadow-sm mb-0">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <strong class="text-success"><i class="fas fa-check-circle me-1"></i>Payout Dispatched Successfully!</strong>
-                                <span class="badge ${badgeClass}">${st}</span>
+                                <span class="badge ${badgeClass}">${esc(st)}</span>
                             </div>
                             <div class="small">
-                                <div><strong>Transfer ID:</strong> <code>${resp.transfer_id || 'N/A'}</code></div>
-                                <div><strong>Cashfree Reference ID:</strong> <code>${resp.reference_id || 'N/A'}</code></div>
-                                <div><strong>Message:</strong> ${resp.message || 'Payment initiated'}</div>
+                                <div><strong>Transfer ID:</strong> <code>${esc(resp.transfer_id || 'N/A')}</code></div>
+                                <div><strong>Cashfree Reference ID:</strong> <code>${esc(resp.reference_id || 'N/A')}</code></div>
+                                <div><strong>Message:</strong> ${esc(resp.message || 'Payment initiated')}</div>
                             </div>
                         </div>
                     `);
@@ -1513,14 +1529,15 @@ $(function () {
                         <div class="alert alert-danger border shadow-sm mb-0">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <strong class="text-danger"><i class="fas fa-times-circle me-1"></i>Transfer Rejected / Failed</strong>
-                                <span class="badge bg-danger">${resp.status || 'FAILED'}</span>
+                                <span class="badge bg-danger">${esc(resp.status || 'FAILED')}</span>
                             </div>
-                            <div class="small">${resp.message || 'Transfer could not be processed.'}</div>
+                            <div class="small">${esc(resp.message || 'Transfer could not be processed.')}</div>
                         </div>
                     `);
                 }
             },
             error: function(xhr) {
+                const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
                 $btn.prop('disabled', false).html('<i class="fas fa-paper-plane me-1"></i> ⚡ Send Money Payout Now');
                 let err = 'Server communication error';
                 if (xhr.responseJSON && xhr.responseJSON.message) {
@@ -1528,7 +1545,7 @@ $(function () {
                 }
                 $res.html(`
                     <div class="alert alert-danger border shadow-sm mb-0">
-                        <i class="fas fa-exclamation-triangle me-1"></i> <strong>Error:</strong> ${err}
+                        <i class="fas fa-exclamation-triangle me-1"></i> <strong>Error:</strong> ${esc(err)}
                     </div>
                 `);
             }

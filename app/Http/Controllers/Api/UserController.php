@@ -9,11 +9,14 @@ use App\Models\UserCode;
 use App\Models\UserDetail;
 use App\Models\UserDocument;
 use App\Models\UserPaymentMethod;
+use App\Services\SecureUploadService;
 use App\Services\SmsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -26,6 +29,40 @@ class UserController extends Controller
     public function __construct(SmsService $sms)
     {
         $this->sms = $sms;
+    }
+
+    /**
+     * Atomically verify and consume a phone OTP inside a transaction lock.
+     */
+    protected function verifyAndConsumePhoneOtp(string $phone, string $otp, string $purpose = 'login'): ?array
+    {
+        return DB::transaction(function () use ($phone, $otp, $purpose) {
+            $userCode = UserCode::where('phone', $phone)
+                ->where('purpose', $purpose)
+                ->latest()
+                ->lockForUpdate()
+                ->first();
+
+            if (!$userCode) {
+                return ['status' => false, 'message' => 'OTP not found'];
+            }
+
+            if (now()->gt($userCode->expires_at)) {
+                return ['status' => false, 'message' => 'OTP expired'];
+            }
+
+            if ($userCode->attempts >= 5) {
+                return ['status' => false, 'message' => 'Too many attempts'];
+            }
+
+            if (!Hash::check($otp, $userCode->code_hash)) {
+                $userCode->increment('attempts');
+                return ['status' => false, 'message' => 'Invalid OTP'];
+            }
+
+            $userCode->delete();
+            return null;
+        });
     }
 
     public function loginWithOtp(Request $request)
@@ -65,49 +102,9 @@ class UserController extends Controller
             ]);
         }
 
-        // Get latest OTP for login
-        $userCode = UserCode::where('phone', $phone)
-            ->where('purpose', 'login')
-            ->latest()
-            ->first();
-
-
-
-        if (!$userCode) {
-            return response()->json([
-                'status' => false,
-                'message' => 'OTP not found',
-            ]);
+        if ($otpError = $this->verifyAndConsumePhoneOtp((string) $phone, (string) $otp)) {
+            return response()->json($otpError);
         }
-
-        // Check OTP expiry
-        if (now()->greaterThan($userCode->expires_at)) {
-            return response()->json([
-                'status' => false,
-                'message' => 'OTP expired',
-            ]);
-        }
-
-        // Check max attempts
-        if ($userCode->attempts >= 5) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Too many attempts. Please request a new OTP.',
-            ]);
-        }
-
-        // Verify OTP
-        if (!Hash::check($otp, $userCode->code_hash)) {
-            $userCode->increment('attempts');
-
-            return response()->json([
-                'status' => false,
-                'message' => 'Invalid OTP',
-            ]);
-        }
-
-        // OTP verified → delete it
-        $userCode->delete();
 
 
 
@@ -173,10 +170,10 @@ class UserController extends Controller
         // Validate input
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
-            'phone' => 'nullable|string|unique:users,phone|max:20',
+            'phone' => 'required|string|unique:users,phone|max:20',
             'email' => 'required|email|unique:users,email',
-            'role' => ['required', Rule::in(['labor','customer','guard','super_admin'])],
-            'is_active' => 'required|boolean',
+            'role' => ['required', Rule::in(['labor','customer','guard'])],
+            'aadhaar_number' => 'nullable|digits:12',
             'otp' => 'required|string',
             'user_residential_status' => 'nullable|in:society,individual',
             'user_society_id' => 'nullable|exists:societies,id',
@@ -185,13 +182,13 @@ class UserController extends Controller
             'experience_years' => 'required|string|max:50',
             'services' => 'required|array',
             'work_radius_km' => 'required|integer',
-            'hourly_rate' => 'required|numeric',
+            'hourly_rate' => 'required|numeric|min:0',
             'availability' => 'required|string',
             'about' => 'nullable|string',
-            'id_proof' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
-            'selfie' => 'nullable|file|mimes:jpg,jpeg,png|max:2048',
-            'latitude' => 'required|numeric',
-            'longitude' => 'required|numeric',
+            'id_proof' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:4096',
+            'selfie' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:4096',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
             // Additional fields
             'address' => 'nullable|string',
             'emergency_contact_name' => 'nullable|string|max:100',
@@ -209,38 +206,19 @@ class UserController extends Controller
                 'status' => false,
                 'message' => 'Validation Error',
                 'errors' => $validator->errors(),
-            ], 200);
+            ], 422);
         }
 
-        $phone = $request->phone;
-        $otp = $request->otp;
+        if ($errMsg = SecureUploadService::validateImageOrPdfFile($request->file('id_proof'))) {
+            return response()->json(['status' => false, 'message' => $errMsg], 422);
+        }
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('selfie'))) {
+            return response()->json(['status' => false, 'message' => $errMsg], 422);
+        }
 
-        // Verify OTP if phone is provided
-        if ($phone) {
-            $userCode = UserCode::where('phone', $phone)
-                                ->where('purpose', 'login')
-                                ->latest()
-                                ->first();
-
-            if (!$userCode) {
-                return response()->json(['status' => false, 'message' => 'OTP not found'], 200);
-            }
-
-            if (now()->gt($userCode->expires_at)) {
-                return response()->json(['status' => false, 'message' => 'OTP expired'], 200);
-            }
-
-            if ($userCode->attempts >= 5) {
-                return response()->json(['status' => false, 'message' => 'Too many attempts'], 200);
-            }
-
-            if (!Hash::check($otp, $userCode->code_hash)) {
-                $userCode->increment('attempts');
-                return response()->json(['status' => false, 'message' => 'Invalid OTP'], 200);
-            }
-
-            // OTP is valid, delete code
-            $userCode->delete();
+        // Unconditionally verify and consume phone OTP
+        if ($otpError = $this->verifyAndConsumePhoneOtp((string) $request->phone, (string) $request->otp)) {
+            return response()->json($otpError, 422);
         }
 
         $last = Employee::orderBy('id', 'desc')->first();
@@ -251,16 +229,16 @@ class UserController extends Controller
         DB::beginTransaction();
 
         try {
-            // Create User
+            // Create User (never allow client-chosen super_admin or arbitrary inactive spoofing)
             $user = User::create([
                 'name' => $request->name,
-                'phone' => $request->phone ?? null,
+                'phone' => $request->phone,
                 'email' => $request->email,
-                'password' => Hash::make(Str::random(10)),
+                'password' => Hash::make(Str::random(24)),
                 'role' => $request->role,
                 'user_society_id' => $request->user_society_id,
                 'user_residential_status' => $request->user_residential_status ?? ($request->user_society_id ? 'society' : 'individual'),
-                'is_active' => $request->is_active,
+                'is_active' => true,
                 'aadhaar_number' => $request->aadhaar_number,
             ]);
 
@@ -322,12 +300,13 @@ class UserController extends Controller
                 'employee' => $employee,
             ], 201);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+            Log::error('API registerAndVerify failed', ['error' => $e->getMessage()]);
             return response()->json([
                 'status' => false,
-                'message' => 'Registration failed: ' . $e->getMessage(),
-            ], 200);
+                'message' => 'Registration failed. Please verify your details and try again.',
+            ], 500);
         }
     }
 
@@ -335,36 +314,41 @@ class UserController extends Controller
     public function sendPhoneVerification(Request $request)
     {
         $request->validate([
-            'phone' => 'required|string',
-            'country_code' => 'required|string',
+            'phone' => 'required|string|max:20',
+            'country_code' => 'required|string|max:10',
         ]);
 
-        $code = rand(100000, 999999); // 6-digit code
+        $throttleKey = 'send-otp:' . preg_replace('/[^0-9]/', '', (string) $request->phone) . '|' . $request->ip();
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Too many OTP requests. Please wait a minute before trying again.',
+            ], 429);
+        }
+        RateLimiter::hit($throttleKey, 60);
 
+        $code = (string) random_int(100000, 999999);
 
-        $userCode = UserCode::updateOrCreate(
+        UserCode::updateOrCreate(
             [
                 'phone' => $request->phone,
                 'purpose' => 'login',
             ],
             [
-                'user_id' => auth()->id(), // optional if user logged in
+                'user_id' => auth('sanctum')->id(),
                 'country_code' => $request->country_code,
                 'code_hash' => Hash::make($code),
                 'expires_at' => Carbon::now()->addMinutes(10),
                 'attempts' => 0,
             ]
         );
-        // add coubntry code to mobile number
-        $mobile = $request->country_code . $request->phone;
-        $response = $this->sms->sendOtp($mobile, $code);
 
-        // Here you can send SMS with $code using your preferred SMS service
+        $mobile = $request->country_code . $request->phone;
+        $this->sms->sendOtp($mobile, $code);
 
         return response()->json([
             'status' => true,
             'message' => 'Verification code sent successfully',
-            'code' => $code, // remove this in production!
         ]);
     }
 
@@ -413,10 +397,9 @@ class UserController extends Controller
         // Validate input
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
-            'phone' => 'nullable|string|unique:users,phone|max:20',
+            'phone' => 'required|string|unique:users,phone|max:20',
             'email' => 'required|email|unique:users,email',
             'role' => ['required', Rule::in(['customer','guard'])],
-            'is_active' => 'required|boolean',
             'otp' => 'required|string',
             'flat_id' => 'nullable|exists:flats,id',
             'floor_number' => 'nullable|string|max:50',
@@ -438,38 +421,11 @@ class UserController extends Controller
                 'status' => false,
                 'message' => 'Validation Error',
                 'errors' => $validator->errors(),
-            ], 200);
+            ], 422);
         }
 
-        $phone = $request->phone;
-        $otp = $request->otp;
-
-        // Verify OTP if phone is provided
-        if ($phone) {
-            $userCode = UserCode::where('phone', $phone)
-                                ->where('purpose', 'login')
-                                ->latest()
-                                ->first();
-
-            if (!$userCode) {
-                return response()->json(['status' => false, 'message' => 'OTP not found'], 200);
-            }
-
-            if (now()->gt($userCode->expires_at)) {
-                return response()->json(['status' => false, 'message' => 'OTP expired'], 200);
-            }
-
-            if ($userCode->attempts >= 5) {
-                return response()->json(['status' => false, 'message' => 'Too many attempts'], 200);
-            }
-
-            if (!Hash::check($otp, $userCode->code_hash)) {
-                $userCode->increment('attempts');
-                return response()->json(['status' => false, 'message' => 'Invalid OTP'], 200);
-            }
-
-            // OTP is valid, delete code
-            $userCode->delete();
+        if ($otpError = $this->verifyAndConsumePhoneOtp((string) $request->phone, (string) $request->otp)) {
+            return response()->json($otpError, 422);
         }
 
         DB::beginTransaction();
@@ -478,11 +434,11 @@ class UserController extends Controller
             // Create User
             $user = User::create([
                 'name' => $request->name,
-                'phone' => $request->phone ?? null,
+                'phone' => $request->phone,
                 'email' => $request->email,
-                'password' => Hash::make(Str::random(10)),
+                'password' => Hash::make(Str::random(24)),
                 'role' => $request->role,
-                'is_active' => $request->is_active,
+                'is_active' => true,
                 'user_society_id' => $request->society_id ?? 0,
                 'user_residential_status' => $request->user_residential_status ?? ($request->society_id ? 'society' : 'individual'),
             ]);
@@ -514,18 +470,44 @@ class UserController extends Controller
                 'user_detail' => $userDetail,
             ], 200);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+            Log::error('API residentUsersCreate failed', ['error' => $e->getMessage()]);
             return response()->json([
                 'status' => false,
-                'message' => 'Registration failed: ' . $e->getMessage(),
-            ], 200);
+                'message' => 'Registration failed. Please verify your details and try again.',
+            ], 500);
         }
+    }
+
+    public function show(Request $request, $user_id)
+    {
+        $authUser = $request->user();
+        if (!$authUser || ((int) $authUser->id !== (int) $user_id && $authUser->role !== 'super_admin')) {
+            return response()->json(['status' => false, 'message' => 'Unauthorized to view this profile.'], 403);
+        }
+
+        $user = User::whereNull('deleted_at')->find($user_id);
+        if (!$user) {
+            return response()->json(['status' => false, 'message' => 'User not found'], 404);
+        }
+
+        $user->loadMissing($user->role === 'labor' ? ['employee'] : ['details']);
+
+        return response()->json([
+            'status' => true,
+            'data' => $user,
+        ]);
     }
 
     public function updateProfile(Request $request, $user_id)
     {
-        $user = User::find($user_id);
+        $authUser = $request->user();
+        if (!$authUser || ((int) $authUser->id !== (int) $user_id && $authUser->role !== 'super_admin')) {
+            return response()->json(['status' => false, 'message' => 'Unauthorized to update this profile.'], 403);
+        }
+
+        $user = User::whereNull('deleted_at')->find($user_id);
 
         if (! $user) {
             return response()->json(['message' => 'User not found'], 404);
@@ -536,11 +518,11 @@ class UserController extends Controller
         --------------------------------------------------*/
         $rules = [
             'name' => 'sometimes|string|max:255',
-            'email' => 'sometimes|email|max:255|unique:users,email,' . $user_id,
-            'phone' => 'sometimes|nullable|string|max:25|unique:users,phone,' . $user_id,
+            'email' => 'sometimes|email|max:255|unique:users,email,' . $user->id,
+            'phone' => 'sometimes|nullable|string|max:25|unique:users,phone,' . $user->id,
             'language' => 'sometimes|string|max:50',
             'region' => 'sometimes|string|max:50',
-            'avatar' => 'sometimes|image|mimes:jpg,jpeg,png',
+            'avatar' => 'sometimes|file|mimes:jpg,jpeg,png,webp|max:2048',
         ];
 
         /* -------------------------------------------------
@@ -551,14 +533,14 @@ class UserController extends Controller
                 'experience_years' => 'sometimes|string|max:50',
                 'services' => 'sometimes',
                 'work_radius_km' => 'sometimes|integer',
-                'hourly_rate' => 'sometimes|numeric',
+                'hourly_rate' => 'sometimes|numeric|min:0',
                 'availability' => 'sometimes|string|max:50',
                 'about' => 'sometimes|string',
                 'id_number' => 'sometimes|string|max:100',
-                'id_proof' => 'sometimes|file|mimes:jpg,jpeg,png,pdf|max:4096',
-                'selfie' => 'sometimes|image|mimes:jpg,jpeg,png|max:4096',
-                'latitude' => 'sometimes|numeric',
-                'longitude' => 'sometimes|numeric',
+                'id_proof' => 'sometimes|file|mimes:jpg,jpeg,png,webp,pdf|max:4096',
+                'selfie' => 'sometimes|file|mimes:jpg,jpeg,png,webp|max:4096',
+                'latitude' => 'sometimes|numeric|between:-90,90',
+                'longitude' => 'sometimes|numeric|between:-180,180',
                 'address' => 'sometimes|string',
                 'emergency_contact_name' => 'sometimes|string|max:100',
                 'emergency_contact_phone' => 'sometimes|string|max:20',
@@ -591,6 +573,16 @@ class UserController extends Controller
         $validator = Validator::make($request->all(), $rules);
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('avatar'))) {
+            return response()->json(['errors' => ['avatar' => [$errMsg]]], 422);
+        }
+        if ($errMsg = SecureUploadService::validateImageOrPdfFile($request->file('id_proof'))) {
+            return response()->json(['errors' => ['id_proof' => [$errMsg]]], 422);
+        }
+        if ($errMsg = SecureUploadService::validateImageFile($request->file('selfie'))) {
+            return response()->json(['errors' => ['selfie' => [$errMsg]]], 422);
         }
 
         DB::beginTransaction();
@@ -675,21 +667,29 @@ class UserController extends Controller
             /* -------------------------------------------------
                NON-LABOR → USER_DETAILS
             --------------------------------------------------*/
+            $detailFields = $request->only([
+                'full_name',
+                'address',
+                'date_of_birth',
+                'gender',
+                'occupation',
+                'marital_status',
+                'emergency_contact_name',
+                'emergency_contact_phone',
+            ]);
+
+            $existingDetail = UserDetail::where('user_id', $user->id)->first();
+            if ($authUser->role === 'super_admin' || empty($existingDetail?->society_id)) {
+                foreach (['society_id', 'flat_id', 'floor_number'] as $orgField) {
+                    if ($request->has($orgField)) {
+                        $detailFields[$orgField] = $request->input($orgField);
+                    }
+                }
+            }
+
             $userDetail = UserDetail::updateOrCreate(
                 ['user_id' => $user->id],
-                $request->only([
-                    'society_id',
-                    'flat_id',
-                    'floor_number',
-                    'full_name',
-                    'address',
-                    'date_of_birth',
-                    'gender',
-                    'occupation',
-                    'marital_status',
-                    'emergency_contact_name',
-                    'emergency_contact_phone',
-                ])
+                $detailFields
             );
 
             DB::commit();
@@ -702,11 +702,11 @@ class UserController extends Controller
                 ],
             ], 200);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+            Log::error('API updateProfile failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
             return response()->json([
-                'message' => 'Profile update failed'. $e->getMessage(),
-                'error' => $e->getMessage(),
+                'message' => 'Profile update failed. Please try again.',
             ], 500);
         }
     }
@@ -716,7 +716,12 @@ class UserController extends Controller
     // Update Language & Region
     public function updateLanguageRegion(Request $request, $user_id)
     {
-        $user = User::find($user_id);
+        $authUser = $request->user();
+        if (!$authUser || ((int) $authUser->id !== (int) $user_id && $authUser->role !== 'super_admin')) {
+            return response()->json(['status' => false, 'message' => 'Unauthorized to update this profile.'], 403);
+        }
+
+        $user = User::whereNull('deleted_at')->find($user_id);
         if (! $user) {
             return response()->json(['message' => 'User not found'], 404);
         }

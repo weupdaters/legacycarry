@@ -127,32 +127,48 @@ class SystemController extends Controller
                 File::makeDirectory(storage_path('app/backups'), 0755, true);
             }
             
-            // Build mysqldump command
-            $command = "mysqldump --user={$username} --password={$password} --host={$host} {$database}";
-            
+            // Build mysqldump command safely with array arguments (never shell-interpolated)
+            $args = [
+                'mysqldump',
+                '--user=' . (string) $username,
+                '--host=' . (string) $host,
+                '--single-transaction',
+                '--result-file=' . $backupPath,
+            ];
+
             if ($request->backup_type === 'structure') {
-                $command .= ' --no-data';
+                $args[] = '--no-data';
             } elseif ($request->backup_type === 'data') {
-                $command .= ' --no-create-info';
+                $args[] = '--no-create-info';
             }
-            
-            $command .= " > {$backupPath}";
-            
-            // Execute command
-            exec($command, $output, $returnVar);
-            
-            if ($returnVar !== 0) {
-                throw new \Exception('Backup failed with error code: ' . $returnVar);
+
+            $args[] = (string) $database;
+
+            $process = new Process($args, null, ['MYSQL_PWD' => (string) $password]);
+            $process->setTimeout(300);
+            $process->run();
+
+            if (!$process->isSuccessful() || !File::exists($backupPath)) {
+                throw new \Exception('Backup process exited with code: ' . $process->getExitCode());
             }
-            
-            // Compress if requested
+
+            // Compress safely without shell string interpolation
             $finalPath = $backupPath;
             if ($request->compression === 'gzip') {
-                exec("gzip {$backupPath}");
-                $finalPath = $backupPath . '.gz';
+                $gzProc = new Process(['gzip', $backupPath]);
+                $gzProc->setTimeout(120);
+                $gzProc->run();
+                if ($gzProc->isSuccessful() && File::exists($backupPath . '.gz')) {
+                    $finalPath = $backupPath . '.gz';
+                }
             } elseif ($request->compression === 'zip') {
-                exec("zip -j {$backupPath}.zip {$backupPath}");
-                $finalPath = $backupPath . '.zip';
+                $zipProc = new Process(['zip', '-j', $backupPath . '.zip', $backupPath]);
+                $zipProc->setTimeout(120);
+                $zipProc->run();
+                if ($zipProc->isSuccessful() && File::exists($backupPath . '.zip')) {
+                    @File::delete($backupPath);
+                    $finalPath = $backupPath . '.zip';
+                }
             }
             
             \App\Models\SystemLog::create([
@@ -182,16 +198,28 @@ class SystemController extends Controller
      */
     public function viewLog($file)
     {
-        $logPath = storage_path('logs/' . $file);
-        
-        if (!File::exists($logPath)) {
+        $filename = (string) $file;
+        if (
+            $filename === ''
+            || basename($filename) !== $filename
+            || str_contains($filename, "\0")
+            || str_contains($filename, '..')
+            || strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== 'log'
+        ) {
             abort(404, 'Log file not found.');
         }
-        
+
+        $logsDir = realpath(storage_path('logs'));
+        $logPath = realpath(storage_path('logs/' . $filename));
+
+        if (!$logsDir || !$logPath || !str_starts_with($logPath, $logsDir . DIRECTORY_SEPARATOR) || !is_file($logPath)) {
+            abort(404, 'Log file not found.');
+        }
+
         $content = File::get($logPath);
-        
+
         return view('admin.system.log-viewer', [
-            'filename' => $file,
+            'filename' => $filename,
             'content' => $content,
         ]);
     }

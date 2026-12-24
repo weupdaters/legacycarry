@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
+use App\Models\User;
 use App\Services\AmenityBookingService;
+use App\Services\FacilityService;
 use App\Services\SecureUploadService;
 use App\Services\TicketService;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +21,38 @@ class TicketApiController extends Controller
     public function __construct(TicketService $ticketService)
     {
         $this->ticketService = $ticketService;
+    }
+
+    /**
+     * Check whether the user holds a society/platform admin capability for tickets.
+     */
+    protected function isTicketAdmin(User $user): bool
+    {
+        if ($user->role === 'super_admin') {
+            return true;
+        }
+
+        if (!function_exists('has_permission')) {
+            return false;
+        }
+
+        foreach ([
+            'ticket_index',
+            'ticket_show',
+            'ticket_reply',
+            'ticket_status_update',
+            'ticket_assign',
+            'work_order_create',
+            'work_order_edit',
+            'facility_dashboard_index',
+            'resident_index',
+        ] as $perm) {
+            if (has_permission($perm)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -116,14 +150,9 @@ class TicketApiController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = auth()->user();
-        $societyId = AmenityBookingService::getUserSocietyId($user) ?: (function_exists('getSocietyId') ? getSocietyId() : null);
+        $societyId = FacilityService::resolveSocietyId($user) ?: (AmenityBookingService::getUserSocietyId($user) ?: (function_exists('getSocietyId') ? getSocietyId() : null));
 
-        $isResidentAdmin = has_permission('ticket_index')
-            || has_permission('ticket_show')
-            || has_permission('ticket_reply')
-            || has_permission('ticket_status_update')
-            || has_permission('resident_index')
-            || $user->role === 'super_admin';
+        $isResidentAdmin = $this->isTicketAdmin($user);
 
         $scope = $request->input('scope', ($isResidentAdmin && $societyId) ? 'society' : 'my');
 
@@ -201,17 +230,22 @@ class TicketApiController extends Controller
             ], 404);
         }
 
-        $userSocietyId = AmenityBookingService::getUserSocietyId($user);
+        $userSocietyId = FacilityService::resolveSocietyId($user) ?: AmenityBookingService::getUserSocietyId($user);
         $isOwner = (int) $ticket->user_id === (int) $user->id;
-        $isSocietyAdmin = (int) $ticket->society_id === (int) $userSocietyId && ($user->role === 'super_admin' || has_permission('ticket_show'));
+        $isSocietyAdmin = $user->role === 'super_admin'
+            || ((int) $ticket->society_id === (int) $userSocietyId && $this->isTicketAdmin($user));
 
-        if (!$isOwner && !$isSocietyAdmin && $user->role !== 'super_admin') {
+        if (!$isOwner && !$isSocietyAdmin) {
             return response()->json([
                 'success' => false,
                 'status' => false,
                 'message' => 'Unauthorized to view this ticket.',
             ], 403);
         }
+
+        $visibleReplies = $ticket->replies
+            ->reject(fn ($reply) => !$isSocietyAdmin && (bool) $reply->is_internal)
+            ->values();
 
         return response()->json([
             'success' => true,
@@ -220,10 +254,10 @@ class TicketApiController extends Controller
             'data' => [
                 'id' => $ticket->id,
                 'ticket_number' => $ticket->ticket_number,
-                'society' => [
+                'society' => $ticket->society ? [
                     'id' => $ticket->society->id,
                     'name' => $ticket->society->name,
-                ],
+                ] : null,
                 'building_id' => $ticket->building_id,
                 'location_id' => $ticket->location_id,
                 'asset_id' => $ticket->asset_id,
@@ -231,11 +265,11 @@ class TicketApiController extends Controller
                 'location' => $ticket->location,
                 'asset' => $ticket->asset,
                 'work_order' => $ticket->workOrder,
-                'resident' => [
+                'resident' => $ticket->user ? [
                     'id' => $ticket->user->id,
                     'name' => $ticket->user->name,
                     'phone' => $ticket->user->phone,
-                ],
+                ] : null,
                 'assigned_to' => $ticket->assignee ? [
                     'id' => $ticket->assignee->id,
                     'name' => $ticket->assignee->name,
@@ -250,12 +284,13 @@ class TicketApiController extends Controller
                 'resolved_at' => optional($ticket->resolved_at)->format('Y-m-d H:i:s'),
                 'closed_at' => optional($ticket->closed_at)->format('Y-m-d H:i:s'),
                 'created_at' => $ticket->created_at->format('Y-m-d H:i:s'),
-                'replies' => $ticket->replies->map(function ($reply) {
+                'replies' => $visibleReplies->map(function ($reply) {
                     return [
                         'id' => $reply->id,
                         'user_id' => $reply->user_id,
                         'user_name' => $reply->user?->name,
                         'user_role' => $reply->user?->role,
+                        'is_internal' => (bool) $reply->is_internal,
                         'message' => $reply->message,
                         'attachment_url' => $reply->attachment_url,
                         'created_at' => $reply->created_at->format('Y-m-d H:i:s'),
@@ -305,11 +340,12 @@ class TicketApiController extends Controller
             ], 404);
         }
 
-        $userSocietyId = AmenityBookingService::getUserSocietyId($user);
+        $userSocietyId = FacilityService::resolveSocietyId($user) ?: AmenityBookingService::getUserSocietyId($user);
         $isOwner = (int) $ticket->user_id === (int) $user->id;
-        $isSocietyAdmin = (int) $ticket->society_id === (int) $userSocietyId;
+        $isSocietyAdmin = $user->role === 'super_admin'
+            || ((int) $ticket->society_id === (int) $userSocietyId && $this->isTicketAdmin($user));
 
-        if (!$isOwner && !$isSocietyAdmin && $user->role !== 'super_admin') {
+        if (!$isOwner && !$isSocietyAdmin) {
             return response()->json([
                 'success' => false,
                 'status' => false,
@@ -379,15 +415,32 @@ class TicketApiController extends Controller
     public function adminIndex(Request $request): JsonResponse
     {
         $admin = auth()->user();
-        $societyId = AmenityBookingService::getUserSocietyId($admin);
+        if (!$this->isTicketAdmin($admin)) {
+            return response()->json([
+                'success' => false,
+                'status' => false,
+                'message' => 'Unauthorized. Ticket management permission required.',
+            ], 403);
+        }
+
+        $societyId = FacilityService::resolveSocietyId($admin) ?: AmenityBookingService::getUserSocietyId($admin);
+        if ($admin->role !== 'super_admin' && empty($societyId)) {
+            return response()->json([
+                'success' => false,
+                'status' => false,
+                'message' => 'Society not assigned.',
+            ], 403);
+        }
 
         $query = Ticket::with(['user', 'society', 'building:id,name', 'location:id,name', 'asset:id,name,asset_code', 'workOrder:work_orders.id,work_orders.ticket_id,work_orders.wo_number,work_orders.status'])->latest();
 
         // Society isolation: If not super_admin, force strictly to admin's society
-        if ($admin->role !== 'super_admin' || !empty($societyId)) {
+        if ($admin->role !== 'super_admin') {
             $query->where('society_id', $societyId);
         } elseif ($request->filled('society_id')) {
             $query->where('society_id', $request->input('society_id'));
+        } elseif (!empty($societyId)) {
+            $query->where('society_id', $societyId);
         }
 
         if ($request->filled('status')) {
@@ -464,6 +517,14 @@ class TicketApiController extends Controller
         }
 
         $admin = auth()->user();
+        if (!$this->isTicketAdmin($admin)) {
+            return response()->json([
+                'success' => false,
+                'status' => false,
+                'message' => 'Unauthorized. Ticket management permission required.',
+            ], 403);
+        }
+
         $ticket = Ticket::find($id);
 
         if (!$ticket) {
@@ -475,8 +536,8 @@ class TicketApiController extends Controller
         }
 
         // Verify that this ticket belongs to the admin's society
-        $adminSocietyId = AmenityBookingService::getUserSocietyId($admin);
-        if ($admin->role !== 'super_admin' && (int) $ticket->society_id !== (int) $adminSocietyId) {
+        $adminSocietyId = FacilityService::resolveSocietyId($admin) ?: AmenityBookingService::getUserSocietyId($admin);
+        if ($admin->role !== 'super_admin' && (!$adminSocietyId || (int) $ticket->society_id !== (int) $adminSocietyId)) {
             return response()->json([
                 'success' => false,
                 'status' => false,
@@ -524,6 +585,14 @@ class TicketApiController extends Controller
         }
 
         $admin = auth()->user();
+        if (!$this->isTicketAdmin($admin)) {
+            return response()->json([
+                'success' => false,
+                'status' => false,
+                'message' => 'Unauthorized. Ticket assignment permission required.',
+            ], 403);
+        }
+
         $ticket = Ticket::find($id);
 
         if (!$ticket) {
@@ -534,8 +603,8 @@ class TicketApiController extends Controller
             ], 404);
         }
 
-        $adminSocietyId = AmenityBookingService::getUserSocietyId($admin);
-        if ($admin->role !== 'super_admin' && (int) $ticket->society_id !== (int) $adminSocietyId) {
+        $adminSocietyId = FacilityService::resolveSocietyId($admin) ?: AmenityBookingService::getUserSocietyId($admin);
+        if ($admin->role !== 'super_admin' && (!$adminSocietyId || (int) $ticket->society_id !== (int) $adminSocietyId)) {
             return response()->json([
                 'success' => false,
                 'status' => false,
@@ -543,12 +612,24 @@ class TicketApiController extends Controller
             ], 403);
         }
 
-        $this->ticketService->assignTicket($ticket, $admin, (int) $request->input('assigned_to'));
+        try {
+            $updated = $this->ticketService->assignTicket($ticket, $admin, (int) $request->input('assigned_to'));
+        } catch (InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
 
         return response()->json([
             'success' => true,
             'status' => true,
             'message' => 'Ticket assigned successfully.',
+            'data' => [
+                'id' => $updated->id,
+                'assigned_to' => $updated->assigned_to,
+            ],
         ]);
     }
 }

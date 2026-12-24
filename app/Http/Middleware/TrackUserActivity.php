@@ -24,10 +24,9 @@ class TrackUserActivity
         $durationMs = (int) round((microtime(true) - $startTime) * 1000);
 
         try {
-            // 1. Identify active user
+            // 1. Identify active user strictly from authenticated session or verified Sanctum token
             $user = auth('sanctum')->user() ?? auth()->user();
 
-            // Fallback 1: Resolve directly from Bearer token via Sanctum's PersonalAccessToken
             if (!$user && $request->bearerToken()) {
                 try {
                     $tokenModel = \Laravel\Sanctum\PersonalAccessToken::findToken($request->bearerToken());
@@ -35,22 +34,6 @@ class TrackUserActivity
                         $user = $tokenModel->tokenable;
                     }
                 } catch (\Throwable $te) {}
-            }
-
-            // Fallback 2: Check route parameters, body inputs, or custom headers
-            if (!$user) {
-                $possibleUserId = $request->route('user_id') 
-                    ?? $request->route('id') 
-                    ?? $request->input('user_id')
-                    ?? $request->input('resident_id')
-                    ?? $request->header('X-User-Id')
-                    ?? $request->header('user-id');
-
-                if ($possibleUserId && is_numeric($possibleUserId)) {
-                    $user = Cache::remember('user_lookup_' . $possibleUserId, 300, function () use ($possibleUserId) {
-                        return User::find($possibleUserId);
-                    });
-                }
             }
 
             // 2. If user identified, mark online in Cache
@@ -93,7 +76,8 @@ class TrackUserActivity
                     if (str_contains($ua, 'dart') || str_contains($ua, 'flutter') || str_contains($ua, 'okhttp') || str_contains($ua, 'cfnetwork') || str_contains($ua, 'postman')) {
                         $deviceType = 'Mobile App';
                     } elseif ($request->header('X-Device-Type')) {
-                        $deviceType = $request->header('X-Device-Type');
+                        $rawDevice = substr((string) preg_replace('/[^A-Za-z0-9 \/_-]/', '', (string) $request->header('X-Device-Type')), 0, 40);
+                        $deviceType = $rawDevice !== '' ? $rawDevice : 'Unknown';
                     } elseif (str_contains($ua, 'mobile') || str_contains($ua, 'android') || str_contains($ua, 'iphone')) {
                         $deviceType = 'Mobile Web';
                     } elseif ($request->is('api/*')) {

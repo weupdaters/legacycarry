@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
+use App\Services\SecureUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
@@ -14,6 +15,20 @@ use Illuminate\Validation\Rule;
 
 class SettingsController extends Controller
 {
+    private const SECRET_KEYS = [
+        'razorpay_secret',
+        'razorpay_webhook_secret',
+        'cashfree_secret_key',
+        'cashfree_sandbox_secret_key',
+        'cashfree_live_secret_key',
+        'cashfree_payout_client_secret',
+        'cashfree_payout_live_client_secret',
+        'cashfree_payout_sandbox_client_secret',
+        'smtp_password',
+        'mail_password',
+        'fcm_server_key',
+    ];
+
     public function index()
     {
         $settings = Setting::grouped();
@@ -22,48 +37,73 @@ class SettingsController extends Controller
 
     public function update(Request $request)
     {
-        $data = $request->except(['_token', 'remove_site_logo', 'remove_site_favicon', 
+        $data = $request->except(['_token', 'remove_site_logo', 'remove_site_favicon',
                                  'remove_site_logo_dark', 'remove_site_logo_small']);
-        
+
+        // Restrict updates to known existing settings keys or approved payment/branding configuration keys
+        $existingKeys = Setting::pluck('key')->all();
+        $approvedExtraKeys = array_merge(self::SECRET_KEYS, [
+            'site_name', 'site_description', 'site_email', 'site_phone',
+            'site_logo', 'site_favicon', 'site_logo_dark', 'site_logo_small',
+            'currency', 'payment_gateway', 'cashfree_environment',
+            'cashfree_app_id', 'cashfree_sandbox_app_id', 'cashfree_live_app_id',
+            'razorpay_key', 'cashfree_payout_environment',
+            'cashfree_payout_client_id', 'cashfree_payout_live_client_id',
+            'cashfree_payout_sandbox_client_id', 'cashfree_payout_fundsource_id',
+            'withdrawal_enabled', 'auto_withdrawal_enabled', 'auto_withdrawal_max_limit',
+            'min_withdrawal_amount', 'max_withdrawal_amount',
+        ]);
+        $allowedKeys = array_flip(array_merge($existingKeys, $approvedExtraKeys));
+
         foreach ($data as $key => $value) {
-            // Handle file uploads
+            if (!isset($allowedKeys[$key])) {
+                continue;
+            }
+
+            // Preserve existing secret values when masked inputs are left blank
+            if (in_array($key, self::SECRET_KEYS, true) && ($value === null || trim((string) $value) === '')) {
+                continue;
+            }
+
+            // Handle file uploads (block SVG to prevent stored XSS)
             if ($request->hasFile($key)) {
                 $file = $request->file($key);
-                
-                // Validate image
+
                 $request->validate([
-                    $key => 'image|mimes:png,jpg,jpeg,gif,svg,ico|max:2048'
+                    $key => 'file|mimes:png,jpg,jpeg,gif,ico,webp|max:2048'
                 ], [
-                    $key . '.image' => 'The ' . $key . ' must be an image.',
-                    $key . '.mimes' => 'The ' . $key . ' must be a file of type: png, jpg, jpeg, gif, svg, ico.',
+                    $key . '.mimes' => 'The ' . $key . ' must be a raster image (png, jpg, jpeg, gif, webp, ico).',
                     $key . '.max' => 'The ' . $key . ' must not be greater than 2MB.'
                 ]);
-                
-                // Delete old file if exists
+
+                if ($errMsg = SecureUploadService::validateImageFile($file)) {
+                    return back()->withErrors([$key => $errMsg]);
+                }
+
+                // Only delete previous assets strictly within settings/ directory
                 $oldFile = Setting::getValue($key);
-                if ($oldFile && Storage::disk('public')->exists($oldFile)) {
+                if ($oldFile && str_starts_with($oldFile, 'settings/') && Storage::disk('public')->exists($oldFile)) {
                     Storage::disk('public')->delete($oldFile);
                 }
-                
-                // Store new file
+
                 $path = $file->store('settings/logos', 'public');
                 $value = $path;
             }
-            
+
             // Handle checkbox values
             if ($value === '1' || $value === '0') {
                 $value = (bool)$value;
             }
-            
+
             Setting::setValue($key, $value);
         }
-        
+
         // Handle removal requests
         $this->handleLogoRemovals($request);
-        
+
         return back()->with('success', 'Settings updated successfully!');
     }
-    
+
     /**
      * Handle logo and favicon removal
      */
@@ -75,11 +115,11 @@ class SettingsController extends Controller
             'remove_site_logo_dark' => 'site_logo_dark',
             'remove_site_logo_small' => 'site_logo_small',
         ];
-        
+
         foreach ($removals as $removeFlag => $settingKey) {
             if ($request->has($removeFlag) && $request->input($removeFlag) == '1') {
                 $oldFile = Setting::getValue($settingKey);
-                if ($oldFile && Storage::disk('public')->exists($oldFile)) {
+                if ($oldFile && str_starts_with($oldFile, 'settings/') && Storage::disk('public')->exists($oldFile)) {
                     Storage::disk('public')->delete($oldFile);
                 }
                 Setting::setValue($settingKey, null);

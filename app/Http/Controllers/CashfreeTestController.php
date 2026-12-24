@@ -18,8 +18,9 @@ class CashfreeTestController extends Controller
 
         return view('cashfree_tester', [
             'config' => $cfConfig,
-            'defaultAppId' => $cfConfig['app_id'] ?? env('CASHFREE_APP_ID', ''),
-            'defaultSecret' => $cfConfig['secret_key'] ?? env('CASHFREE_SECRET_KEY', ''),
+            'defaultAppId' => $cfConfig['app_id'] ?? config('services.cashfree.app_id', ''),
+            'defaultSecret' => '',
+            'hasStoredSecret' => !empty($cfConfig['secret_key'] ?? config('services.cashfree.secret_key')),
             'defaultEnv' => $cfConfig['environment'] ?? 'sandbox',
         ]);
     }

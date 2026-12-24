@@ -176,9 +176,9 @@ class WithdrawalController extends Controller
                     ->lockForUpdate()
                     ->sum('amount');
 
-                // Lock & sum active withdrawals
+                // Lock & sum active withdrawals (including held funds)
                 $activeWithdrawals = (float) Withdrawal::where('user_id', $user->id)
-                    ->whereIn('status', ['completed', 'pending', 'processing'])
+                    ->whereIn('status', ['completed', 'pending', 'processing', 'hold'])
                     ->lockForUpdate()
                     ->sum('amount');
 
@@ -208,7 +208,6 @@ class WithdrawalController extends Controller
                             'job_id' => $p->job_post_id,
                             'job_title' => $p->job?->job_title ?? ($p->appointment_id ? 'Appointment #' . $p->appointment_id : 'Direct Job'),
                             'payer_name' => $p->payer?->name ?? 'Client',
-                            'payer_phone' => $p->payer?->phone ?? '',
                             'amount' => (float) $p->amount,
                             'paid_at' => $p->paid_at ? $p->paid_at->format('d M Y, h:i A') : ($p->created_at ? $p->created_at->format('d M Y, h:i A') : ''),
                             'reference' => $p->payment_reference,

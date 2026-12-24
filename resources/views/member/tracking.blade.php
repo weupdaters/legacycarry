@@ -181,6 +181,7 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
     const liveFeedUrl = "{{ route('member.live-feed') }}";
 
     window.refreshMemberTrackingNow = function () {
@@ -204,23 +205,25 @@ document.addEventListener('DOMContentLoaded', function () {
                     } else {
                         let html = '';
                         data.users.forEach(u => {
+                            const initial = esc((u.name || 'R').charAt(0));
+                            const flatText = u.flat ? 'Flat ' + esc(u.flat) + ' • ' : '';
                             html += `
                             <div class="list-group-item px-4 py-3 border-0 border-bottom d-flex align-items-center justify-content-between">
                                 <div class="d-flex align-items-center min-width-0">
                                     <div class="position-relative me-3 flex-shrink-0">
                                         <div class="rounded-circle bg-soft-primary text-primary d-flex align-items-center justify-content-center fw-bold font-14" style="width:42px;height:42px;">
-                                            ${(u.name || 'R').charAt(0)}
+                                            ${initial}
                                         </div>
                                         <span class="position-absolute bottom-0 end-0 bg-success border border-white rounded-circle" style="width:10px;height:10px;"></span>
                                     </div>
                                     <div class="min-width-0">
-                                        <h6 class="mb-0 fw-bold text-dark font-13 text-truncate">${u.name}</h6>
-                                        <span class="text-muted font-11">${u.flat ? 'Flat ' + u.flat + ' • ' : ''}Resident</span>
+                                        <h6 class="mb-0 fw-bold text-dark font-13 text-truncate">${esc(u.name)}</h6>
+                                        <span class="text-muted font-11">${flatText}Resident</span>
                                     </div>
                                 </div>
                                 <div class="text-end ms-2 flex-shrink-0">
                                     <span class="badge badge-subtle-success font-10 fw-bold px-2 py-1 d-block mb-1">● Active</span>
-                                    <span class="text-muted font-10">${u.last_seen}</span>
+                                    <span class="text-muted font-10">${esc(u.last_seen)}</span>
                                 </div>
                             </div>`;
                         });
@@ -236,25 +239,26 @@ document.addEventListener('DOMContentLoaded', function () {
                     } else {
                         let rows = '';
                         data.activities.forEach(a => {
-                            const epShort = a.endpoint.length > 28 ? a.endpoint.substring(0, 28) + '...' : a.endpoint;
+                            const epRaw = String(a.endpoint || '');
+                            const epShort = epRaw.length > 28 ? epRaw.substring(0, 28) + '...' : epRaw;
                             rows += `
                             <tr>
                                 <td class="ps-4">
                                     <div class="d-flex align-items-center gap-2">
-                                        <span class="badge bg-soft-primary text-primary fw-bold font-10 px-2 py-1">${a.method}</span>
-                                        <span class="fw-semibold text-dark font-12">${epShort}</span>
+                                        <span class="badge bg-soft-primary text-primary fw-bold font-10 px-2 py-1">${esc(a.method)}</span>
+                                        <span class="fw-semibold text-dark font-12">${esc(epShort)}</span>
                                     </div>
                                 </td>
                                 <td>
-                                    <span class="fw-bold text-dark font-12 d-block">${a.user_name}</span>
+                                    <span class="fw-bold text-dark font-12 d-block">${esc(a.user_name)}</span>
                                 </td>
                                 <td>
                                     <span class="badge bg-soft-success text-success font-11 px-2 py-1">
-                                        <i class="mdi mdi-cellphone me-1"></i> ${a.device_type || 'Mobile App'}
+                                        <i class="mdi mdi-cellphone me-1"></i> ${esc(a.device_type || 'Mobile App')}
                                     </span>
                                 </td>
                                 <td class="text-end pe-4">
-                                    <span class="text-muted font-11">${a.time_ago}</span>
+                                    <span class="text-muted font-11">${esc(a.time_ago)}</span>
                                 </td>
                             </tr>`;
                         });

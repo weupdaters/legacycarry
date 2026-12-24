@@ -91,8 +91,8 @@
     </div>
 
     <script>
-        const paymentSessionId = "{{ $paymentSessionId }}";
-        const mode = "{{ $mode }}"; // 'production' or 'sandbox'
+        const paymentSessionId = @json($paymentSessionId);
+        const mode = @json($mode); // 'production' or 'sandbox'
 
         let cashfree;
 

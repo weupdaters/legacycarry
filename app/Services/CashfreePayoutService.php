@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Setting;
 use App\Models\Withdrawal;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -155,8 +156,8 @@ class CashfreePayoutService
             $this->lastAuthError = $errMsg;
 
             Log::error('Cashfree Payout Authorization failed', [
-                'status' => $response->status(),
-                'body' => $body ?: $response->body(),
+                'http_status' => $response->status(),
+                'sub_code' => $body['subCode'] ?? null,
             ]);
 
             return null;
@@ -169,15 +170,57 @@ class CashfreePayoutService
     }
 
     /**
+     * Atomically claim a single pending withdrawal for payout processing (prevents concurrent double payouts).
+     */
+    public function claimPendingWithdrawal(int $withdrawalId, ?int $actorId = null): ?Withdrawal
+    {
+        return DB::transaction(function () use ($withdrawalId, $actorId) {
+            $locked = Withdrawal::where('id', $withdrawalId)->lockForUpdate()->first();
+            if (!$locked || $locked->status !== 'pending') {
+                return null;
+            }
+
+            $transferId = !empty($locked->cf_transfer_id)
+                ? $locked->cf_transfer_id
+                : 'WD_' . $locked->id;
+
+            $locked->update([
+                'status'         => 'processing',
+                'is_auto_payout' => true,
+                'cf_transfer_id' => $transferId,
+                'processed_by'   => $actorId ?? $locked->processed_by,
+                'processed_at'   => $locked->processed_at ?? now(),
+            ]);
+
+            return $locked->fresh(['user', 'paymentMethod']);
+        });
+    }
+
+    /**
      * Initiate Direct Payout Transfer for a Withdrawal record using Cashfree Payouts v2
      */
     public function initiateTransfer(Withdrawal $withdrawal): array
     {
+        $amount = round((float) $withdrawal->amount, 2);
+        if ($amount <= 0) {
+            return [
+                'success' => false,
+                'status' => 'FAILED',
+                'transfer_id' => $withdrawal->cf_transfer_id ?: ('WD_' . $withdrawal->id),
+                'reference_id' => null,
+                'message' => 'Invalid withdrawal amount; must be greater than zero.',
+                'raw' => null,
+            ];
+        }
+
         $user = $withdrawal->user;
         $details = is_array($withdrawal->payout_details) ? $withdrawal->payout_details : [];
-        $type = strtolower($withdrawal->payout_type);
+        $type = strtolower((string) $withdrawal->payout_type);
 
-        $transferId = 'TR_' . $withdrawal->id . '_' . Str::upper(Str::random(6));
+        // Deterministic transfer ID keyed to the withdrawal row prevents duplicate gateway payouts on retries
+        $transferId = !empty($withdrawal->cf_transfer_id)
+            ? (string) $withdrawal->cf_transfer_id
+            : 'WD_' . $withdrawal->id;
 
         $phone = !empty($user?->phone) ? preg_replace('/[^0-9]/', '', $user->phone) : '9999999999';
         if (strlen($phone) < 10) {
@@ -213,7 +256,7 @@ class CashfreePayoutService
 
         $payload = [
             'transfer_id' => $transferId,
-            'transfer_amount' => (float) number_format((float) $withdrawal->amount, 2, '.', ''),
+            'transfer_amount' => $amount,
             'transfer_mode' => $transferMode,
             'transfer_remarks' => 'Payout for ' . ($withdrawal->withdrawal_id ?? 'Withdrawal #' . $withdrawal->id),
             'beneficiary_details' => $beneficiaryDetails,
@@ -239,8 +282,10 @@ class CashfreePayoutService
 
             Log::info('Cashfree v2 Transfer Response', [
                 'withdrawal_id' => $withdrawal->id,
-                'payload' => $payload,
-                'response' => $body,
+                'transfer_id' => $transferId,
+                'http_status' => $response->status(),
+                'gateway_status' => $body['status'] ?? ($body['status_code'] ?? null),
+                'cf_transfer_id' => $body['cf_transfer_id'] ?? null,
             ]);
 
             $status = strtoupper($body['status'] ?? ($body['status_code'] ?? ''));

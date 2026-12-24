@@ -10,7 +10,16 @@ class IsSuperAdmin
 {
     public function handle(Request $request, Closure $next)
     {
-        if (Auth::check() && Auth::user()->role === 'super_admin') {
+        $user = Auth::user();
+        if ($user && $user->role === 'super_admin') {
+            if (!$user->is_active || !empty($user->deleted_at)) {
+                Auth::logout();
+                if ($request->hasSession()) {
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+                }
+                return redirect()->route('login')->with('error', 'Your account is inactive or deleted.');
+            }
             return $next($request);
         }
 

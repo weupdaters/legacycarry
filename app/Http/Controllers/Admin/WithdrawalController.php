@@ -126,21 +126,29 @@ class WithdrawalController extends Controller
     }
 
     /**
-     * Process Payout via Cashfree Gateway
+     * Process Payout via Cashfree Gateway (atomically claims pending row before calling Cashfree)
      */
     public function processPayout(Request $request, $id)
     {
-        $withdrawal = Withdrawal::findOrFail($id);
+        $claimed = $this->cashfreeService->claimPendingWithdrawal((int) $id, Auth::id());
 
-        if ($withdrawal->status === 'completed') {
-            return back()->with('error', 'This withdrawal has already been completed.');
+        if (!$claimed) {
+            $existing = Withdrawal::findOrFail($id);
+            $msg = match ($existing->status) {
+                'completed'  => 'This withdrawal has already been completed.',
+                'processing' => 'This withdrawal is already being processed.',
+                'hold'       => 'This withdrawal is currently on hold for review.',
+                'rejected'   => 'Rejected withdrawals cannot be paid out.',
+                default      => 'Only pending withdrawals can be dispatched.',
+            };
+            return back()->with('error', $msg);
         }
 
-        $res = $this->cashfreeService->initiateTransfer($withdrawal);
+        $res = $this->cashfreeService->initiateTransfer($claimed);
 
         if ($res['success']) {
             $isSuccess = $res['status'] === 'SUCCESS';
-            $withdrawal->update([
+            $claimed->update([
                 'status' => $isSuccess ? 'completed' : 'processing',
                 'is_auto_payout' => true,
                 'cf_transfer_id' => $res['transfer_id'],
@@ -155,10 +163,11 @@ class WithdrawalController extends Controller
             return back()->with('success', 'Cashfree payout transfer initiated successfully! Transfer ID: ' . $res['transfer_id']);
         }
 
-        // Save error info in withdrawal logs
-        $withdrawal->update([
+        // Move failed attempt to hold so neither manual clicks nor cron can silently re-transfer before review
+        $claimed->update([
+            'status' => 'hold',
             'cf_response' => $res['raw'] ?? ['error' => $res['message']],
-            'admin_notes' => 'Manual Cashfree payout attempt failed: ' . $res['message'],
+            'admin_notes' => 'Manual Cashfree payout attempt failed (moved to hold for verification): ' . $res['message'],
         ]);
 
         return back()->with('error', 'Cashfree payout failed: ' . $res['message']);
@@ -172,23 +181,27 @@ class WithdrawalController extends Controller
         $config = \App\Models\Setting::getWithdrawalConfig();
         $maxLimit = (float) $config['auto_payout_max_limit'];
 
-        $pending = Withdrawal::where('status', 'pending')
+        $pendingIds = Withdrawal::where('status', 'pending')
             ->where('amount', '<=', $maxLimit)
-            ->with(['user', 'paymentMethod'])
             ->orderBy('id', 'asc')
             ->limit(50)
-            ->get();
+            ->pluck('id');
 
-        if ($pending->isEmpty()) {
+        if ($pendingIds->isEmpty()) {
             return back()->with('error', 'No eligible pending requests found for auto-payout (Amount <= ₹' . number_format($maxLimit, 2) . ').');
         }
 
         $successCount = 0;
-        foreach ($pending as $withdrawal) {
-            $res = $this->cashfreeService->initiateTransfer($withdrawal);
+        foreach ($pendingIds as $withdrawalId) {
+            $claimed = $this->cashfreeService->claimPendingWithdrawal((int) $withdrawalId, Auth::id());
+            if (!$claimed) {
+                continue;
+            }
+
+            $res = $this->cashfreeService->initiateTransfer($claimed);
             if ($res['success']) {
                 $isSuccess = $res['status'] === 'SUCCESS';
-                $withdrawal->update([
+                $claimed->update([
                     'status' => $isSuccess ? 'completed' : 'processing',
                     'is_auto_payout' => true,
                     'cf_transfer_id' => $res['transfer_id'],
@@ -200,6 +213,12 @@ class WithdrawalController extends Controller
                     'admin_notes' => 'Batch payout processed by admin: ' . ($res['message'] ?? 'OK'),
                 ]);
                 $successCount++;
+            } else {
+                $claimed->update([
+                    'status' => 'hold',
+                    'cf_response' => $res['raw'] ?? ['error' => $res['message']],
+                    'admin_notes' => 'Batch payout attempt failed (held for verification): ' . ($res['message'] ?? 'Gateway error'),
+                ]);
             }
         }
 

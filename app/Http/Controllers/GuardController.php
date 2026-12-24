@@ -19,6 +19,26 @@ use Illuminate\Support\Facades\Hash;
 
 class GuardController extends Controller
 {
+    protected function callerSocietyId(): int
+    {
+        $societyId = auth()->user()?->assignment?->society_id ?: (function_exists('getSocietyId') ? getSocietyId() : null);
+        if (!$societyId) {
+            abort(403, 'Society assignment required.');
+        }
+
+        return (int) $societyId;
+    }
+
+    protected function findSocietyGuard(int $id, array $with = []): User
+    {
+        $societyId = $this->callerSocietyId();
+
+        return User::with($with)
+            ->where('role', 'guard')
+            ->whereHas('details', fn ($q) => $q->where('society_id', $societyId))
+            ->findOrFail($id);
+    }
+
     /* =======================
         LIST / SEARCH
     ======================= */
@@ -28,10 +48,12 @@ class GuardController extends Controller
             abort(403, 'Permission denied');
         }
 
+        $societyId = $this->callerSocietyId();
+
         $guards = User::with(['details.society'])
             ->where('role', 'guard')
-            ->whereHas('details.society', function ($q) {
-                $q->where('society_id', auth()->user()->assignment->society_id);
+            ->whereHas('details.society', function ($q) use ($societyId) {
+                $q->where('society_id', $societyId);
             })
             ->when($request->search, function ($q) use ($request) {
                 $q->where(function ($qq) use ($request) {
@@ -131,9 +153,7 @@ class GuardController extends Controller
             abort(403, 'Permission denied');
         }
 
-        $user = User::with('details', 'details.society')
-            ->where('role', 'guard')
-            ->findOrFail($id);
+        $user = $this->findSocietyGuard((int) $id, ['details', 'details.society']);
 
         return view('member.guards.edit', compact('user'));
     }
@@ -147,7 +167,8 @@ class GuardController extends Controller
             abort(403, 'Permission denied');
         }
 
-        $user = User::with('details', 'details.society')->findOrFail($id);
+        $societyId = $this->callerSocietyId();
+        $user = $this->findSocietyGuard((int) $id, ['details', 'details.society']);
 
         $request->validate([
             'name' => 'required|string|max:255',
@@ -163,7 +184,7 @@ class GuardController extends Controller
             'is_active' => 'required|boolean',
         ]);
 
-        DB::transaction(function () use ($request, $user) {
+        DB::transaction(function () use ($request, $user, $societyId) {
 
             // update users table
             $user->update([
@@ -173,11 +194,11 @@ class GuardController extends Controller
                 'is_active' => $request->is_active,
             ]);
 
-            // update or create user_details
+            // update or create user_details scoped to caller's society
             UserDetail::updateOrCreate(
                 ['user_id' => $user->id],
                 [
-                    'society_id' => auth()->user()->assignment->society_id,
+                    'society_id' => $societyId,
                     'full_name' => $request->full_name,
                     'email' => $request->email,
                     'phone' => $request->phone,
@@ -205,11 +226,7 @@ class GuardController extends Controller
             abort(403, 'Permission denied');
         }
 
-        $user = User::with(['details', 'details.society', 'details.flat'])
-            ->where('role', 'guard')
-            ->findOrFail($id);
-
-
+        $user = $this->findSocietyGuard((int) $id, ['details', 'details.society', 'details.flat']);
 
         return view('member.guards.view', compact('user'));
     }
@@ -223,10 +240,7 @@ class GuardController extends Controller
             abort(403, 'Permission denied');
         }
 
-        $guard = User::whereHas('assignment', function ($q) {
-            $q->where('society_id', auth()->user()->assignment->society_id);
-        })
-            ->findOrFail($request->id);
+        $guard = $this->findSocietyGuard((int) $request->id);
 
         $guard->is_active = !$guard->is_active;
         $guard->save();
@@ -243,8 +257,16 @@ class GuardController extends Controller
             abort(403, 'Permission denied');
         }
 
-        UserDetail::where('user_id', $id)->delete();
-        User::where('id', $id)->delete();
+        if ((int) $id === (int) auth()->id()) {
+            abort(403, 'Cannot delete your own account.');
+        }
+
+        $guard = $this->findSocietyGuard((int) $id);
+
+        DB::transaction(function () use ($guard) {
+            UserDetail::where('user_id', $guard->id)->delete();
+            $guard->delete();
+        });
 
         return response()->json(['success' => true]);
     }

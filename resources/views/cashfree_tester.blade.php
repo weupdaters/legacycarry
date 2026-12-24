@@ -120,8 +120,8 @@
                             <div class="mb-3">
                                 <label class="form-label fw-semibold">Secret Key</label>
                                 <div class="input-group">
-                                    <input type="password" class="form-control font-monospace" id="secret_key" name="secret_key" 
-                                           value="{{ $defaultSecret }}" placeholder="e.g. cfsk_ma_test_..." required>
+                                    <input type="password" class="form-control font-monospace" id="secret_key" name="secret_key"
+                                           value="" placeholder="{{ !empty($hasStoredSecret) ? '••••• (configured — enter key to test)' : 'e.g. cfsk_ma_test_...' }}" required>
                                     <button class="btn btn-outline-secondary" type="button" onclick="toggleSecret()">
                                         <i class="fas fa-eye" id="secretToggleIcon"></i>
                                     </button>

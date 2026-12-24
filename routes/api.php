@@ -35,21 +35,21 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login', [AuthController::class, 'login']);
 
 Route::post('/users', [UserController::class, 'registerAndVerify']);
-Route::get('/user/{id}', [UserController::class, 'show']);
-Route::post('/user/{id}/update', [UserController::class, 'updateProfile']);
-Route::post('/user/{id}/language-region', [UserController::class, 'updateLanguageRegion']);
-
 Route::post('/register-and-verify', [UserController::class, 'registerAndVerify']);
 Route::post('/send-user-otp', [UserController::class, 'sendPhoneVerification']);
 
 Route::middleware(['auth:sanctum', 'active.sanctum'])->group(function () {
     Route::get('/profile', [AuthController::class, 'profile']);
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/user/{id}', [UserController::class, 'show']);
+    Route::post('/user/{id}/update', [UserController::class, 'updateProfile']);
+    Route::post('/user/{id}/language-region', [UserController::class, 'updateLanguageRegion']);
+    Route::post('/societies-create', [SocietyController::class, 'store']);
+    Route::post('/societies/upsert', [LocationController::class, 'upsertSocieties']);
 });
 
 Route::get('/societies', [SocietyController::class, 'index']);
 Route::get('/societies/{id}', [SocietyController::class, 'show']);
-Route::post('/societies-create', [SocietyController::class, 'store']);
 
 
 Route::get('/countries', [LocationController::class, 'getAll']);
@@ -57,9 +57,6 @@ Route::get('/countries/{id}/states', [LocationController::class, 'getStates']);
 Route::get('/states/{id}/cities', [LocationController::class, 'getCities']);
 Route::get('/societies-by-cities/{cityId}', [LocationController::class, 'getSocietiesByCity']);
 Route::get('/flats-by-society/{societyId}', [LocationController::class, 'getFlatsBySociety']);
-
-// Upsert / Create multiple societies
-Route::post('/societies/upsert', [LocationController::class, 'upsertSocieties']);
 
 //add resident detail
 Route::post('/resident-users-create', [UserController::class, 'residentUsersCreate']);
@@ -208,7 +205,6 @@ Route::middleware(['auth:sanctum', 'active.sanctum'])->group(function () {
     // Route::post('/guard/entry', [AppointmentController::class,'guardEntry']);
     // Route::post('/guard/exit', [AppointmentController::class,'scanExit']);
 
-    Route::post('/save-device-token', [NotificationController::class, 'saveToken']);
     Route::post('/save-device-token', [NotificationController::class, 'saveToken']);
 
 
@@ -527,11 +523,11 @@ Route::middleware(['auth:sanctum', 'active.sanctum'])->group(function () {
     Route::patch('/admin/tickets/{id}/status', [TicketApiController::class, 'adminUpdateStatus']);
     Route::post('/admin/tickets/{id}/assign', [TicketApiController::class, 'adminAssign']);
 
-});
+    Route::prefix('notifications')->group(function () {
+        Route::post('device/token', [NotificationController::class, 'registerToken']);
+        Route::post('push-notification/send', [NotificationController::class, 'send']);
+        Route::get('list/{user_id}', [NotificationController::class, 'index']);
+    });
 
-Route::prefix('notifications')->group(function () {
-    Route::post('device/token', [NotificationController::class, 'registerToken']);
-    Route::post('push-notification/send', [NotificationController::class, 'send']);
-    Route::get('list/{user_id}', [NotificationController::class, 'index']);
 });
 
