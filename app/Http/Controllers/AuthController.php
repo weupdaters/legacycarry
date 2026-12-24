@@ -19,30 +19,36 @@ class AuthController extends Controller
         ]);
 
         // Login throttle protection (5 attempts per minute)
-        $this->checkRateLimit($request);
+        if ($rateLimitResponse = $this->checkRateLimit($request)) {
+            return $rateLimitResponse;
+        }
 
         $credentials = [
             'email' => strtolower(trim($request->email)),
             'password' => $request->password,
         ];
 
-        // Attempt login
-        if (!Auth::attempt($credentials, true)) {
+        // Attempt login (avoid unconditional long-lived remember tokens)
+        if (!Auth::attempt($credentials, false)) {
             RateLimiter::hit($this->throttleKey($request), 60);
 
             return back()->withErrors(['email' => 'Invalid credentials.'])
                          ->withInput();
         }
 
+        RateLimiter::clear($this->throttleKey($request));
+
         // 🔐 Prevent session fixation attacks
         $request->session()->regenerate();
 
         $user = Auth::user();
 
-        // Check if banned
-        if ($user->is_active == 0) {
+        // Check if banned or soft-deleted
+        if ($user->is_active == 0 || !empty($user->deleted_at)) {
             Auth::logout();
-            return back()->withErrors(['email' => 'Your account has been banned.']);
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            return back()->withErrors(['email' => 'Your account is inactive or deleted.']);
         }
 
         // Super Admin Login
@@ -57,6 +63,8 @@ class AuthController extends Controller
 
             if (!$assignment) {
                 Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
                 return back()->withErrors(['email' => 'You are not assigned to any society.']);
             }
 
@@ -65,6 +73,8 @@ class AuthController extends Controller
 
         //  Unauthorized Role
         Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
         return back()->withErrors(['email' => 'Unauthorized access.']);
     }
 

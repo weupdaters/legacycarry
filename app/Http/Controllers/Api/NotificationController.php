@@ -6,9 +6,12 @@ use App\Helpers\FCMHelper;
 use App\Http\Controllers\Controller;
 use App\Models\AppNotification;
 use App\Models\User;
+use App\Services\FacilityService;
+use App\Services\SecureUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class NotificationController extends Controller
 {
@@ -33,16 +36,23 @@ class NotificationController extends Controller
         }
 
         $authUser = $request->user();
+        if (!$authUser) {
+            return response()->json([
+                'status' => false,
+                'error' => 'Unauthenticated.',
+            ], 401);
+        }
+
         $user = $authUser;
         if (!empty($input['user_id']) || $request->filled('user_id')) {
             $requestedUserId = (int) ($input['user_id'] ?? $request->user_id);
-            if ($authUser && $authUser->id !== $requestedUserId && $authUser->role !== 'super_admin') {
+            if ($authUser->id !== $requestedUserId && $authUser->role !== 'super_admin') {
                 return response()->json([
                     'status' => false,
                     'error' => 'Unauthorized to update another user\'s device token.',
                 ], 403);
             }
-            if (!$authUser || $authUser->role === 'super_admin') {
+            if ($authUser->role === 'super_admin') {
                 $user = User::find($requestedUserId);
             }
         }
@@ -94,6 +104,20 @@ class NotificationController extends Controller
      */
     public function send(Request $request)
     {
+        $authUser = $request->user();
+        if (!$authUser) {
+            return response()->json(['status' => false, 'error' => 'Unauthenticated.'], 401);
+        }
+
+        $isSuperAdmin = $authUser->role === 'super_admin';
+        $isSocietyAdmin = function_exists('has_permission') && (has_permission('resident_index') || has_permission('notice_create'));
+        if (!$isSuperAdmin && !$isSocietyAdmin) {
+            return response()->json([
+                'status' => false,
+                'error' => 'Unauthorized to dispatch push notifications.',
+            ], 403);
+        }
+
         $input = $this->cleanRequestInput($request);
 
         $rules = [
@@ -107,16 +131,16 @@ class NotificationController extends Controller
 
         // Conditional image rules depending on input type (file vs string/url)
         if ($request->hasFile('image')) {
-            $rules['image'] = 'nullable|image|max:10240';
+            $rules['image'] = 'nullable|file|mimes:jpg,jpeg,png,webp,gif|max:5120';
         } elseif ($request->hasFile('upload_image')) {
-            $rules['upload_image'] = 'nullable|image|max:10240';
+            $rules['upload_image'] = 'nullable|file|mimes:jpg,jpeg,png,webp,gif|max:5120';
         } elseif ($request->hasFile('file')) {
-            $rules['file'] = 'nullable|image|max:10240';
+            $rules['file'] = 'nullable|file|mimes:jpg,jpeg,png,webp,gif|max:5120';
         } elseif ($request->hasFile('image_url')) {
-            $rules['image_url'] = 'nullable|image|max:10240';
+            $rules['image_url'] = 'nullable|file|mimes:jpg,jpeg,png,webp,gif|max:5120';
         } else {
             $rules['image'] = 'nullable|string';
-            $rules['image_url'] = 'nullable|string';
+            $rules['image_url'] = 'nullable|url|max:1000';
             $rules['upload_image'] = 'nullable|string';
         }
 
@@ -133,33 +157,48 @@ class NotificationController extends Controller
         $bodyText = $input['description'] ?? $input['body'] ?? $request->input('description') ?? $request->input('body') ?? '';
         $imageUrl = null;
 
-        // 1. Check for multipart file upload (image, upload_image, file, or image_url)
+        // 1. Check for multipart file upload (strict magic-byte check via SecureUploadService)
         $uploadedFile = $request->file('image')
             ?? $request->file('upload_image')
             ?? $request->file('file')
             ?? $request->file('image_url');
 
         if ($uploadedFile && $uploadedFile->isValid()) {
+            if ($errMsg = SecureUploadService::validateImageFile($uploadedFile)) {
+                return response()->json(['status' => false, 'error' => $errMsg], 422);
+            }
             $path = $uploadedFile->store('notifications', 'public');
             $imageUrl = asset('storage/' . $path);
         } else {
-            // 2. Check for image URL or Base64 string from input
+            // 2. Check for http(s) URL or strict Base64 image data URI
             $rawImage = $input['image_url'] ?? $input['image'] ?? $input['upload_image'] ?? $request->input('image_url') ?? $request->input('image');
 
             if (!empty($rawImage) && is_string($rawImage)) {
                 $rawImage = trim($rawImage);
-                // Handle Base64 Data URI
-                if (preg_match('/^data:image\/(\w+);base64,/', $rawImage, $type)) {
-                    $data = substr($rawImage, strpos($rawImage, ',') + 1);
-                    $type = strtolower($type[1]); // jpg, png, gif, webp
-                    $decodedData = base64_decode($data);
-                    if ($decodedData !== false) {
-                        $fileName = 'notifications/' . uniqid('notif_', true) . '.' . $type;
-                        Storage::disk('public')->put($fileName, $decodedData);
-                        $imageUrl = asset('storage/' . $fileName);
+                if (preg_match('/^data:image\/(jpe?g|png|gif|webp);base64,/i', $rawImage, $typeMatch)) {
+                    $encodedData = substr($rawImage, strpos($rawImage, ',') + 1);
+                    $decodedData = base64_decode($encodedData, true);
+                    if ($decodedData === false || strlen($decodedData) > 5 * 1024 * 1024) {
+                        return response()->json(['status' => false, 'error' => 'Invalid or oversized base64 image payload.'], 422);
                     }
-                } else {
+                    $imageInfo = @getimagesizefromstring($decodedData);
+                    $mimeMap = [
+                        'image/jpeg' => 'jpg',
+                        'image/png'  => 'png',
+                        'image/gif'  => 'gif',
+                        'image/webp' => 'webp',
+                    ];
+                    if (!$imageInfo || empty($imageInfo['mime']) || !isset($mimeMap[$imageInfo['mime']])) {
+                        return response()->json(['status' => false, 'error' => 'Base64 payload is not a valid raster image.'], 422);
+                    }
+                    $ext = $mimeMap[$imageInfo['mime']];
+                    $fileName = 'notifications/' . Str::uuid()->toString() . '.' . $ext;
+                    Storage::disk('public')->put($fileName, $decodedData);
+                    $imageUrl = asset('storage/' . $fileName);
+                } elseif (filter_var($rawImage, FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $rawImage)) {
                     $imageUrl = $rawImage;
+                } else {
+                    return response()->json(['status' => false, 'error' => 'Invalid image URL or data URI format.'], 422);
                 }
             }
         }
@@ -168,6 +207,10 @@ class NotificationController extends Controller
         $user = null;
         $userId = $input['user_id'] ?? $request->input('user_id');
         $token = $input['token'] ?? $request->input('token');
+
+        if (!empty($token) && !$isSuperAdmin) {
+            return response()->json(['status' => false, 'error' => 'Only Super Admins can send directly to an external FCM token.'], 403);
+        }
 
         if (!empty($token)) {
             $targetToken = trim($token);
@@ -183,6 +226,12 @@ class NotificationController extends Controller
                     'status' => false,
                     'error' => 'User not found with id ' . $userId,
                 ], 404);
+            }
+            if (!$isSuperAdmin) {
+                $adminSocietyId = FacilityService::resolveSocietyId($authUser);
+                if (!$adminSocietyId || !FacilityService::userBelongsToSociety($user, (int) $adminSocietyId)) {
+                    return response()->json(['status' => false, 'error' => 'Unauthorized to notify users outside your society.'], 403);
+                }
             }
             $targetToken = $user->fcm_token;
         } elseif ($request->user()) {
@@ -241,8 +290,8 @@ class NotificationController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => !empty($targetToken) 
-                ? 'Push notification sent successfully' 
+            'message' => !empty($targetToken)
+                ? 'Push notification sent successfully'
                 : 'Notification saved in database (User has no active device token for push)',
             'data' => [
                 'notification_id' => $notification?->id,
@@ -251,21 +300,33 @@ class NotificationController extends Controller
                 'description' => $bodyText,
                 'image' => $imageUrl,
                 'image_url' => $imageUrl,
-                'token' => $targetToken,
                 'created_at' => $notification?->created_at?->format('d M Y, h:i A'),
             ],
-            'fcm_response' => $fcmResult,
         ], 200);
     }
 
     /**
-     * Test push notification endpoint
+     * Test push notification endpoint (Super Admin only or self-token)
      */
     public function testPush(Request $request)
     {
+        $authUser = $request->user();
+        if (!$authUser) {
+            return response()->json(['status' => false, 'error' => 'Unauthenticated.'], 401);
+        }
+
         $input = $this->cleanRequestInput($request);
-        $token = $input['token'] ?? $request->input('token') ?? $request->user()?->fcm_token;
         $userId = $input['user_id'] ?? $request->input('user_id');
+        if ($authUser->role !== 'super_admin' && (!empty($userId) && (int) $userId !== (int) $authUser->id)) {
+            return response()->json(['status' => false, 'error' => 'Unauthorized to test push for another user.'], 403);
+        }
+        if ($authUser->role !== 'super_admin' && !empty($input['token'] ?? $request->input('token'))) {
+            return response()->json(['status' => false, 'error' => 'Only Super Admins can specify raw device tokens.'], 403);
+        }
+
+        $token = $authUser->role === 'super_admin'
+            ? ($input['token'] ?? $request->input('token') ?? $authUser->fcm_token)
+            : $authUser->fcm_token;
 
         if (!$token && !empty($userId)) {
             $user = User::find($userId);
@@ -288,16 +349,27 @@ class NotificationController extends Controller
         return response()->json([
             'status' => (bool) $result,
             'message' => $result ? 'Test notification sent successfully' : 'Failed to send test notification',
-            'result' => $result,
         ]);
     }
 
     /**
-     * List notifications for a user (including image, image_url, metadata, and timestamps)
+     * List notifications for a user (owner or Super Admin only)
      */
     public function index(Request $request, $user_id = null)
     {
-        $targetUserId = $user_id ?? $request->query('user_id') ?? $request->input('user_id') ?? $request->user()?->id;
+        $authUser = $request->user();
+        if (!$authUser) {
+            return response()->json(['status' => false, 'error' => 'Unauthenticated.'], 401);
+        }
+
+        $targetUserId = $user_id ?? $request->query('user_id') ?? $request->input('user_id') ?? $authUser->id;
+
+        if ((int) $targetUserId !== (int) $authUser->id && $authUser->role !== 'super_admin') {
+            return response()->json([
+                'status' => false,
+                'error' => 'Unauthorized to access another user\'s notifications.',
+            ], 403);
+        }
 
         $validator = Validator::make(['user_id' => $targetUserId], [
             'user_id' => 'required|exists:users,id',
@@ -353,13 +425,25 @@ class NotificationController extends Controller
      */
     public function markRead(Request $request)
     {
+        $authUser = $request->user();
+        if (!$authUser) {
+            return response()->json(['status' => false, 'error' => 'Unauthenticated.'], 401);
+        }
+
         $input = $this->cleanRequestInput($request);
         $notificationId = $input['notification_id'] ?? $request->notification_id ?? null;
-        $userId = $input['user_id'] ?? $request->user_id ?? $request->user()?->id;
+        $userId = $input['user_id'] ?? $request->user_id ?? $authUser->id;
+
+        if ((int) $userId !== (int) $authUser->id && $authUser->role !== 'super_admin') {
+            return response()->json(['status' => false, 'error' => 'Unauthorized to modify another user\'s notifications.'], 403);
+        }
 
         if ($notificationId) {
             $notif = AppNotification::find($notificationId);
             if ($notif) {
+                if ((int) $notif->sent_to !== (int) $authUser->id && $authUser->role !== 'super_admin') {
+                    return response()->json(['status' => false, 'error' => 'Unauthorized to modify this notification.'], 403);
+                }
                 $meta = $notif->meta ?? [];
                 $meta['is_read'] = true;
                 $meta['read_at'] = now()->toDateTimeString();

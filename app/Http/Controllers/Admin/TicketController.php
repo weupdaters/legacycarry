@@ -7,6 +7,7 @@ use App\Models\Society;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\AmenityBookingService;
+use App\Services\SecureUploadService;
 use App\Services\TicketService;
 use Illuminate\Http\Request;
 
@@ -116,6 +117,10 @@ class TicketController extends Controller
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ]);
 
+        if ($errMsg = SecureUploadService::validateImageOrPdfFile($request->file('attachment'))) {
+            return back()->withInput()->withErrors(['attachment' => $errMsg]);
+        }
+
         $admin = auth()->user();
         $adminSocietyId = AmenityBookingService::getUserSocietyId($admin);
 
@@ -154,7 +159,11 @@ class TicketController extends Controller
             abort(403);
         }
 
-        $this->ticketService->assignTicket($ticket, $admin, (int) $request->input('assigned_to'));
+        try {
+            $this->ticketService->assignTicket($ticket, $admin, (int) $request->input('assigned_to'));
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return back()->with('success', 'Ticket assigned successfully.');
     }

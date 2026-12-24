@@ -278,14 +278,24 @@ Route::get('/page/{slug}', [IndexController::class, 'singlePage'])
 // Cashfree Hosted Web Checkout & Callback
 Route::get('/cashfree-checkout/{paymentSessionId}', [\App\Http\Controllers\CashfreeCheckoutController::class, 'checkout'])->name('cashfree.checkout');
 Route::get('/cashfree-return', [\App\Http\Controllers\CashfreeCheckoutController::class, 'callback'])->name('cashfree.return');
-Route::get('/cashfree-tester', [\App\Http\Controllers\CashfreeCheckoutController::class, 'tester'])->name('cashfree.tester');
-Route::post('/cashfree-tester/create-order', [\App\Http\Controllers\CashfreeCheckoutController::class, 'createTestOrder'])->name('cashfree.tester.create');
+Route::middleware(['auth', 'isSuperAdmin'])->group(function () {
+    Route::get('/cashfree-tester', [\App\Http\Controllers\CashfreeCheckoutController::class, 'tester'])->name('cashfree.tester');
+    Route::post('/cashfree-tester/create-order', [\App\Http\Controllers\CashfreeCheckoutController::class, 'createTestOrder'])->name('cashfree.tester.create');
+});
 
 // Direct storage fallback when public/storage shortcut is removed
 Route::get('/storage/{path}', function ($path) {
-    $filePath = storage_path('app/public/' . $path);
-    if (!file_exists($filePath)) {
+    $relativePath = str_replace('\\', '/', (string) $path);
+    if ($relativePath === '' || str_contains($relativePath, "\0") || str_contains($relativePath, '..')) {
         abort(404);
     }
+
+    $baseDir = realpath(storage_path('app/public'));
+    $filePath = realpath(storage_path('app/public/' . ltrim($relativePath, '/')));
+
+    if (!$baseDir || !$filePath || !str_starts_with($filePath, $baseDir . DIRECTORY_SEPARATOR) || !is_file($filePath)) {
+        abort(404);
+    }
+
     return response()->file($filePath);
 })->where('path', '.*');

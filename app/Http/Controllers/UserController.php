@@ -9,6 +9,7 @@ use App\Models\UserDetail;
 use App\Models\UserDocument;
 use App\Models\UserPaymentMethod;
 use App\Models\Vehicle;
+use App\Services\FacilityService;
 use App\Traits\SafeFilter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -159,7 +160,19 @@ class UserController extends Controller
             abort(403, 'Permission denied');
         }
 
+        $societyId = (int) (function_exists('getSocietyId') ? getSocietyId() : 0);
+        if (!$societyId && auth()->user()?->role !== 'super_admin') {
+            abort(403, 'Society assignment required.');
+        }
+
         $query = User::where('role', 'labor')
+            ->when($societyId, function ($q) use ($societyId) {
+                $q->where(function ($sq) use ($societyId) {
+                    $sq->where('user_society_id', $societyId)
+                        ->orWhereHas('employee.flat', fn ($fq) => $fq->where('society_id', $societyId))
+                        ->orWhereHas('details', fn ($dq) => $dq->where('society_id', $societyId));
+                });
+            })
             ->with(['employee.flat', 'society'])
             ->when($request->search, function ($q) use ($request) {
                 $q->where(function ($sub) use ($request) {
@@ -251,8 +264,34 @@ class UserController extends Controller
             abort(403, 'Permission denied');
         }
 
-        $user = User::with('employee')->findOrFail($id);
+        $user = $this->findSocietyScopedUser((int) $id, ['labor', 'employee']);
+        $user->loadMissing('employee');
         return view('member.employers.edit', compact('user'));
+    }
+
+    /**
+     * Resolve a society-scoped target user and block cross-society, super_admin, or self actions.
+     */
+    protected function findSocietyScopedUser(int $id, array $allowedRoles = ['customer', 'resident', 'labor', 'employee', 'guard']): User
+    {
+        $caller = auth()->user();
+        if ($caller && (int) $caller->id === $id) {
+            abort(403, 'You cannot perform this action on your own account.');
+        }
+
+        $target = User::findOrFail($id);
+        if ($target->role === 'super_admin' || (!empty($allowedRoles) && !in_array($target->role, $allowedRoles, true))) {
+            abort(403, 'Unauthorized target user role.');
+        }
+
+        if ($caller && $caller->role !== 'super_admin') {
+            $societyId = (int) (FacilityService::resolveSocietyId($caller) ?: (function_exists('getSocietyId') ? getSocietyId() : 0));
+            if (!$societyId || !FacilityService::userBelongsToSociety($target, $societyId)) {
+                abort(403, 'Unauthorized access to a user outside your society.');
+            }
+        }
+
+        return $target;
     }
 
     public function updateEmployees(Request $request, $id)
@@ -367,7 +406,7 @@ class UserController extends Controller
             abort(403, 'Permission denied');
         }
 
-        $user = User::findOrFail($id);
+        $user = $this->findSocietyScopedUser((int) $id);
 
         $user->is_active = !$user->is_active;
         $user->save();
@@ -381,9 +420,8 @@ class UserController extends Controller
             abort(403, 'Permission denied');
         }
 
-        $user = User::with(['details',
-        'details.society',
-        'details.flat'])->findOrFail($id);
+        $user = $this->findSocietyScopedUser((int) $id, ['customer', 'resident']);
+        $user->loadMissing(['details', 'details.society', 'details.flat']);
         // dd($user);
 
         // Jobs created by user
@@ -403,7 +441,7 @@ class UserController extends Controller
             abort(403, 'Permission denied');
         }
 
-        $user = User::findOrFail($id);
+        $user = $this->findSocietyScopedUser((int) $id);
         $user->delete();
 
         return back()->with('success', 'User deleted successfully!');
@@ -420,8 +458,8 @@ class UserController extends Controller
             'verification_status' => 'required|in:unverified,pending,verified,rejected',
         ]);
 
-        // Find user/employee
-        $user = User::findOrFail($id);
+        // Find user/employee within caller's society
+        $user = $this->findSocietyScopedUser((int) $id);
 
         // Update field
         $user->verification_status = $request->verification_status;
@@ -443,6 +481,7 @@ class UserController extends Controller
         ]);
 
         $doc = UserDocument::findOrFail($id);
+        $this->findSocietyScopedUser((int) $doc->user_id);
 
         $doc->status = $request->status;
         $doc->remarks = $request->remarks;

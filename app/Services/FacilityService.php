@@ -354,8 +354,6 @@ class FacilityService
         $photoPath = null;
         if ($photo instanceof UploadedFile) {
             $photoPath = $photo->store('facility/checklists', 'public');
-        } elseif (!empty($data['photo_path'])) {
-            $photoPath = $data['photo_path'];
         }
 
         if ($checklist->requires_photo && !$photoPath) {

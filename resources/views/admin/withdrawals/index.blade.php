@@ -778,6 +778,7 @@ document.addEventListener('DOMContentLoaded', function() {
       })
       .then(res => res.json())
       .then(resp => {
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<i class="bi bi-send-fill me-1"></i> ⚡ Transfer Money Now';
 
@@ -788,12 +789,12 @@ document.addEventListener('DOMContentLoaded', function() {
             <div class="alert alert-success border shadow-sm mb-0">
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <strong class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Payout Transfer Dispatched!</strong>
-                <span class="badge ${badgeBg}">${st}</span>
+                <span class="badge ${badgeBg}">${esc(st)}</span>
               </div>
               <div class="small">
-                <div><strong>Transfer ID:</strong> <code>${resp.transfer_id || 'N/A'}</code></div>
-                <div><strong>Cashfree Reference ID:</strong> <code>${resp.reference_id || 'N/A'}</code></div>
-                <div><strong>Message:</strong> ${resp.message || 'Payment initiated'}</div>
+                <div><strong>Transfer ID:</strong> <code>${esc(resp.transfer_id || 'N/A')}</code></div>
+                <div><strong>Cashfree Reference ID:</strong> <code>${esc(resp.reference_id || 'N/A')}</code></div>
+                <div><strong>Message:</strong> ${esc(resp.message || 'Payment initiated')}</div>
               </div>
             </div>
           `;
@@ -802,17 +803,18 @@ document.addEventListener('DOMContentLoaded', function() {
             <div class="alert alert-danger border shadow-sm mb-0">
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <strong class="text-danger"><i class="bi bi-x-circle-fill me-1"></i>Payout Rejected / Failed</strong>
-                <span class="badge bg-danger">${resp.status || 'FAILED'}</span>
+                <span class="badge bg-danger">${esc(resp.status || 'FAILED')}</span>
               </div>
-              <div class="small">${resp.message || 'Payment could not be processed.'}</div>
+              <div class="small">${esc(resp.message || 'Payment could not be processed.')}</div>
             </div>
           `;
         }
       })
       .catch(err => {
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<i class="bi bi-send-fill me-1"></i> ⚡ Transfer Money Now';
-        resultDiv.innerHTML = `<div class="alert alert-danger mb-0 py-2"><i class="bi bi-exclamation-triangle-fill me-1"></i> Error connecting to server: ${err.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-danger mb-0 py-2"><i class="bi bi-exclamation-triangle-fill me-1"></i> Error connecting to server: ${esc(err.message)}</div>`;
       });
     });
   }

@@ -83,6 +83,13 @@ class LocationController extends Controller
     // Bulk create or upsert multiple societies in one request
     public function upsertSocieties(Request $request)
     {
+        if (!$request->user() || $request->user()->role !== 'super_admin') {
+            return response()->json([
+                'status' => false,
+                'message' => 'Unauthorized. Only Super Admins can upsert societies.',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'societies' => 'required|array|min:1',
             'societies.*.name' => 'required|string|max:255',

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Payment;
 use App\Models\Setting;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -31,13 +32,15 @@ class CashfreeCheckoutController extends Controller
      */
     public function callback(Request $request)
     {
-        $orderId = $request->query('order_id');
+        $orderId = trim((string) $request->query('order_id', ''));
 
-        if (!$orderId) {
+        if ($orderId === '' || !preg_match('/^[A-Za-z0-9_-]{3,80}$/', $orderId)) {
             return view('cashfree.status', [
                 'status'  => 'error',
-                'message' => 'No Order ID provided in callback.',
+                'message' => 'Invalid or missing Order ID in callback.',
                 'order'   => null,
+                'orderId' => $orderId ?: null,
+                'payment' => null,
             ]);
         }
 
@@ -45,11 +48,11 @@ class CashfreeCheckoutController extends Controller
 
         try {
             // Verify payment status from Cashfree API
-            $response = Http::withHeaders([
+            $response = Http::timeout(15)->withHeaders([
                 'x-client-id'     => $cfConfig['app_id'],
                 'x-client-secret' => $cfConfig['secret_key'],
                 'x-api-version'   => '2022-09-01',
-            ])->get($cfConfig['base_url'] . '/' . $orderId . '/payments');
+            ])->get($cfConfig['base_url'] . '/' . rawurlencode($orderId) . '/payments');
 
             $paymentData = $response->json();
             $isSuccess = false;
@@ -57,7 +60,7 @@ class CashfreeCheckoutController extends Controller
 
             if ($response->successful() && is_array($paymentData)) {
                 foreach ($paymentData as $p) {
-                    if (isset($p['payment_status']) && strtoupper($p['payment_status']) === 'SUCCESS') {
+                    if (isset($p['payment_status']) && strtoupper((string) $p['payment_status']) === 'SUCCESS') {
                         $isSuccess = true;
                         $paymentDetails = $p;
                         break;
@@ -65,31 +68,58 @@ class CashfreeCheckoutController extends Controller
                 }
             }
 
-            // Update local payment record if found
-            $payment = Payment::where('payment_id', $orderId)->first();
-            if ($payment && $isSuccess) {
-                $payment->update([
-                    'status'            => 'success',
-                    'paid_at'           => now(),
-                    'payment_reference' => $paymentDetails['cf_payment_id'] ?? $payment->payment_reference,
-                    'payment_method'    => $paymentDetails['payment_method'] ?? $payment->payment_method,
-                ]);
-            }
+            // Atomically verify amount/currency and update local payment record
+            $payment = DB::transaction(function () use ($orderId, &$isSuccess, $paymentDetails) {
+                $locked = Payment::where('payment_id', $orderId)->lockForUpdate()->first();
+                if (!$locked || !$isSuccess || !$paymentDetails) {
+                    return $locked;
+                }
+
+                $gwAmount = isset($paymentDetails['payment_amount']) ? (float) $paymentDetails['payment_amount'] : null;
+                $gwCurrency = strtoupper((string) ($paymentDetails['payment_currency'] ?? $locked->currency ?? 'INR'));
+                $expectedCurrency = strtoupper((string) ($locked->currency ?? 'INR'));
+
+                if (($gwAmount !== null && abs($gwAmount - (float) $locked->amount) > 0.01) || $gwCurrency !== $expectedCurrency) {
+                    Log::warning('Cashfree callback amount/currency mismatch', [
+                        'order_id' => $orderId,
+                        'expected_amount' => (float) $locked->amount,
+                        'gateway_amount' => $gwAmount,
+                        'expected_currency' => $expectedCurrency,
+                        'gateway_currency' => $gwCurrency,
+                    ]);
+                    $isSuccess = false;
+                    return $locked;
+                }
+
+                if ($locked->status !== 'success') {
+                    $rawMethod = $paymentDetails['payment_method'] ?? $locked->payment_method;
+                    $methodStr = is_array($rawMethod) ? (string) array_key_first($rawMethod) : (string) $rawMethod;
+
+                    $locked->update([
+                        'status'            => 'success',
+                        'paid_at'           => $locked->paid_at ?? now(),
+                        'payment_reference' => $paymentDetails['cf_payment_id'] ?? $locked->payment_reference,
+                        'payment_method'    => $methodStr ?: $locked->payment_method,
+                    ]);
+                }
+
+                return $locked->fresh();
+            });
 
             return view('cashfree.status', [
                 'status'         => $isSuccess ? 'success' : 'pending',
-                'message'        => $isSuccess ? 'Payment completed successfully!' : 'Payment is pending or was cancelled.',
+                'message'        => $isSuccess ? 'Payment completed successfully!' : 'Payment is pending or could not be verified.',
                 'orderId'        => $orderId,
                 'paymentDetails' => $paymentDetails,
                 'payment'        => $payment,
             ]);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error('Cashfree callback error: ' . $e->getMessage());
 
             return view('cashfree.status', [
                 'status'  => 'error',
-                'message' => 'Error verifying payment: ' . $e->getMessage(),
+                'message' => 'Unable to verify payment status right now. Please contact support.',
                 'orderId' => $orderId,
                 'payment' => null,
             ]);

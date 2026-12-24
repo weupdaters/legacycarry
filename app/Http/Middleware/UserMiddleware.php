@@ -27,11 +27,15 @@ class UserMiddleware
                 ->with('error', 'Unauthorized — only residents can access this area.');
         }
 
-        // Block banned users
-        if ($user->is_active == 0) {
+        // Block banned or soft-deleted users
+        if ($user->is_active == 0 || !empty($user->deleted_at)) {
             Auth::logout();
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
             return redirect()->route('login')
-                ->with('error', 'Your account is banned. Contact admin.');
+                ->with('error', 'Your account is inactive or deleted. Contact admin.');
         }
 
         // Must have an assignment to society

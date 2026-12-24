@@ -160,8 +160,6 @@ class ExcelController extends Controller
             ->with(['details', 'details.society', 'details.flat'])
             ->get();
 
-        dd($guards);
-
         // Column titles
         $columns = [
             'ID', 'Name', 'Email', 'Phone', 'Status',

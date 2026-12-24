@@ -110,9 +110,11 @@
 
     const db = firebase.firestore();
 
-    let currentChatId = "{{ $chatId }}";
+    let currentChatId = @json($chatId);
 
     let usersMap = @json($users);
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
 
     function formatTime(ts) {
@@ -160,7 +162,7 @@
 
             const m = doc.data();
 
-            const isRight = m.senderId == "{{ $employer->id }}";
+            const isRight = m.senderId == @json($employer->id);
 
             const time = formatTime(m.createdAt);
 
@@ -172,9 +174,9 @@
 
 <div class="message-bubble">
 
-<div>${m.text}</div>
+<div>${esc(m.text)}</div>
 
-<div class="message-time">${time}</div>
+<div class="message-time">${esc(time)}</div>
 
 </div>
 

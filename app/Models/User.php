@@ -44,6 +44,10 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'aadhaar_number',
+        'fcm_token',
+        'last_active_endpoint',
+        'deleted_at',
     ];
 
     protected $casts = [

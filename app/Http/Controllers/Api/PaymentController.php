@@ -18,73 +18,74 @@ class PaymentController extends Controller
     public function payAdvance(Request $req, Appointment $appointment)
     {
         $req->validate([
-            'user_id' => 'required|exists:users,id',
-            'payment_reference' => 'required|string',
+            'user_id' => 'nullable|exists:users,id',
+            'payment_reference' => 'required|string|max:80',
         ]);
 
-        if ($req->user_id != $appointment->resident_id) {
+        $authUser = $req->user();
+        if (!$authUser || ((int) $authUser->id !== (int) $appointment->resident_id && $authUser->role !== 'super_admin')) {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        if ($req->filled('user_id') && (int) $req->user_id !== (int) $authUser->id && $authUser->role !== 'super_admin') {
             return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
         }
 
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($req, $appointment) {
-            // Lock the appointment for update to prevent concurrent double-payments
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($req, $appointment, $authUser) {
             $appointment = \App\Models\Appointment::where('id', $appointment->id)->lockForUpdate()->first();
 
-            // ❌ Advance already paid for this appointment
             if ($appointment->advance_paid) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Advance already paid',
-            ], 422);
-        }
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Advance already paid',
+                ], 422);
+            }
 
+            $payment = Payment::where('payment_id', $req->payment_reference)->lockForUpdate()->first();
 
+            if (!$payment) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Payment reference not found',
+                ], 404);
+            }
 
-        // 🔍 Find payment reference
-        $payment = Payment::where('payment_id', $req->payment_reference)->first();
+            if ($payment->payer_id && (int) $payment->payer_id !== (int) $appointment->resident_id && $authUser->role !== 'super_admin') {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Payment reference belongs to another user',
+                ], 403);
+            }
 
-        if (!$payment) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Payment reference not found',
-            ], 404);
-        }
+            if ($payment->payment_type !== 'advance') {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Invalid or mismatched payment type for advance payment',
+                ], 422);
+            }
 
-        // ✅ VERIFY FROM CASHFREE
-        if (!$this->verifyCashfreePayment($payment->payment_id)) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Payment not completed or failed',
-            ], 422);
-        }
+            if ($payment->appointment_id && (int) $payment->appointment_id !== (int) $appointment->id) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Payment reference already linked to another appointment',
+                ], 422);
+            }
 
+            if (!$this->verifyCashfreePayment($payment->payment_id)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Payment not completed or failed',
+                ], 422);
+            }
 
-        // ❌ Payment already used
-        if ($payment->payment_type != 'advance' && $payment->payment_type != null) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Payment reference already used',
-            ], 422);
-        }
+            $appointment->advance_paid = 1;
+            $appointment->save();
 
-        // ❌ Payment used for another appointment
-        if ($payment->appointment_id && $payment->appointment_id !== $appointment->id) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Payment reference already linked to another appointment',
-            ], 422);
-        }
+            $payment->update([
+                'appointment_id' => $appointment->id,
+                'target_account' => 'admin',
+            ]);
 
-        // ✅ Mark advance paid
-        $appointment->advance_paid = 1;
-        $appointment->save();
-
-        $payment->update([
-            'appointment_id' => $appointment->id,
-            'target_account' => 'admin',
-        ]);
-
-        \App\Helpers\Notify::to($appointment->employer_id, 'Advance Payment Received', 'Resident has paid the advance payment.', ['appointment_id' => $appointment->id]);
+            \App\Helpers\Notify::to($appointment->employer_id, 'Advance Payment Received', 'Resident has paid the advance payment.', ['appointment_id' => $appointment->id]);
 
             return response()->json([
                 'status' => true,
@@ -102,71 +103,81 @@ class PaymentController extends Controller
     public function payFinal(Request $req, Appointment $appointment)
     {
         $req->validate([
-            'user_id' => 'required|exists:users,id',
-            'payment_reference' => 'required|string',
+            'user_id' => 'nullable|exists:users,id',
+            'payment_reference' => 'required|string|max:80',
         ]);
 
-        if ($req->user_id != $appointment->resident_id) {
+        $authUser = $req->user();
+        if (!$authUser || ((int) $authUser->id !== (int) $appointment->resident_id && $authUser->role !== 'super_admin')) {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+        if ($req->filled('user_id') && (int) $req->user_id !== (int) $authUser->id && $authUser->role !== 'super_admin') {
             return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
         }
 
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($req, $appointment) {
-            // Lock the appointment for update
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($req, $appointment, $authUser) {
             $appointment = \App\Models\Appointment::where('id', $appointment->id)->lockForUpdate()->first();
 
-            // ❌ Final already paid
+            if ($appointment->advance_amount > 0 && !$appointment->advance_paid) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Advance payment must be completed before final payment',
+                ], 422);
+            }
+
             if ($appointment->final_paid) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Final payment already paid',
-            ], 422);
-        }
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Final payment already paid',
+                ], 422);
+            }
 
-        // 🔍 Find payment
-        $payment = Payment::where('payment_id', $req->payment_reference)->first();
+            $payment = Payment::where('payment_id', $req->payment_reference)->lockForUpdate()->first();
 
-        if (!$payment) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Payment reference not found',
-            ], 404);
-        }
+            if (!$payment) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Payment reference not found',
+                ], 404);
+            }
 
-        $verifiedPayment = $this->verifyCashfreePayment($payment->payment_id);
+            if ($payment->payer_id && (int) $payment->payer_id !== (int) $appointment->resident_id && $authUser->role !== 'super_admin') {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Payment reference belongs to another user',
+                ], 403);
+            }
 
-        if (!$verifiedPayment) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Payment not completed or failed',
-            ], 422);
-        }
+            if ($payment->payment_type !== 'final') {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Invalid or mismatched payment type for final payment',
+                ], 422);
+            }
 
-        // ❌ Payment already used
-        if ($payment->payment_type != 'final' && $payment->payment_type != null) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Payment reference already used',
-            ], 422);
-        }
+            if ($payment->appointment_id && (int) $payment->appointment_id !== (int) $appointment->id) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Payment reference already linked to another appointment',
+                ], 422);
+            }
 
-        // ❌ Payment used for another appointment
-        if ($payment->appointment_id && $payment->appointment_id !== $appointment->id) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Payment reference already linked to another appointment',
-            ], 422);
-        }
+            if (!$this->verifyCashfreePayment($payment->payment_id)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Payment not completed or failed',
+                ], 422);
+            }
 
-        // ✅ Mark final paid
-        $appointment->final_paid = 1;
-        $appointment->save();
+            $appointment->final_paid = 1;
+            $appointment->save();
 
-        $payment->update([
-            'appointment_id' => $appointment->id,
-            'target_account' => 'employer',
-        ]);
+            $payment->update([
+                'appointment_id' => $appointment->id,
+                'target_account' => 'employer',
+            ]);
 
-        \App\Helpers\Notify::to($appointment->employer_id, 'Final Payment Received', 'Resident has paid the final payment.', ['appointment_id' => $appointment->id]);
+            \App\Helpers\Notify::to($appointment->employer_id, 'Final Payment Received', 'Resident has paid the final payment.', ['appointment_id' => $appointment->id]);
 
             return response()->json([
                 'status' => true,
@@ -180,6 +191,9 @@ class PaymentController extends Controller
     private function verifyCashfreePayment($orderId)
     {
         try {
+            if (!preg_match('/^[A-Za-z0-9_-]{3,80}$/', (string) $orderId)) {
+                return false;
+            }
 
             // find local payment first
             $payment = Payment::where('payment_id', $orderId)->first();
@@ -190,11 +204,11 @@ class PaymentController extends Controller
 
             $cfConfig = Setting::getCashfreeConfig();
 
-            $response = \Illuminate\Support\Facades\Http::withHeaders([
+            $response = \Illuminate\Support\Facades\Http::timeout(15)->withHeaders([
                 'x-client-id' => $cfConfig['app_id'],
                 'x-client-secret' => $cfConfig['secret_key'],
                 'x-api-version' => '2022-09-01',
-            ])->get($cfConfig['base_url'] . '/' . $orderId . '/payments');
+            ])->get($cfConfig['base_url'] . '/' . rawurlencode($orderId) . '/payments');
 
             if (!$response->successful()) {
                 return false;
@@ -207,31 +221,35 @@ class PaymentController extends Controller
             }
 
             foreach ($payments as $p) {
-
                 if (
                     isset($p['payment_status']) &&
-                    strtoupper($p['payment_status']) === 'SUCCESS'
+                    strtoupper((string) $p['payment_status']) === 'SUCCESS'
                 ) {
+                    $gwAmount = isset($p['payment_amount']) ? (float) $p['payment_amount'] : null;
+                    $gwCurrency = strtoupper((string) ($p['payment_currency'] ?? $payment->currency ?? 'INR'));
+                    if (($gwAmount !== null && abs($gwAmount - (float) $payment->amount) > 0.01) || $gwCurrency !== strtoupper((string) ($payment->currency ?? 'INR'))) {
+                        return false;
+                    }
 
-                    // ✅ UPDATE DATABASE ONLY IF NOT ALREADY SUCCESS
                     if ($payment->status !== 'success') {
+                        $rawMethod = $p['payment_method'] ?? $payment->payment_method;
+                        $methodStr = is_array($rawMethod) ? (string) array_key_first($rawMethod) : (string) $rawMethod;
 
                         $payment->update([
                             'status' => 'success',
-                            'paid_at' => now(),
+                            'paid_at' => $payment->paid_at ?? now(),
                             'payment_reference' => $p['cf_payment_id'] ?? $payment->payment_reference,
-                            'payment_method' => $p['payment_method'] ?? $payment->payment_method,
+                            'payment_method' => $methodStr ?: $payment->payment_method,
                         ]);
                     }
 
-                    return $payment; // return updated model
+                    return $payment;
                 }
             }
 
             return false;
 
-        } catch (\Exception $e) {
-
+        } catch (\Throwable $e) {
             \Log::error('Cashfree verify failed: ' . $e->getMessage());
             return false;
         }
@@ -240,12 +258,18 @@ class PaymentController extends Controller
     public function laborEarnings(Request $request)
     {
         $request->validate([
-            'user_id' => 'required|exists:users,id',
+            'user_id' => 'nullable|exists:users,id',
             'payment_type' => 'nullable|in:advance,final',
             'date' => 'nullable|date',
         ]);
 
-        $user = User::find($request->user_id);
+        $authUser = $request->user();
+        $targetUserId = $request->filled('user_id') ? (int) $request->user_id : (int) $authUser->id;
+        if ($authUser->role !== 'super_admin' && $targetUserId !== (int) $authUser->id) {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        $user = User::findOrFail($targetUserId);
 
         // ❌ Not a labor or service provider
         if ($user->role !== 'labor' && $user->role !== 'service_provider') {
@@ -272,9 +296,9 @@ class PaymentController extends Controller
             ->where('status', 'completed')
             ->sum('amount');
 
-        // Total pending / in-process withdrawal requests
+        // Total pending / in-process / held withdrawal requests
         $pendingWithdrawal = (float) Withdrawal::where('user_id', $user->id)
-            ->whereIn('status', ['pending', 'processing'])
+            ->whereIn('status', ['pending', 'processing', 'hold'])
             ->sum('amount');
 
         // Available balance = Final Earned - (Completed Withdrawn + Pending Withdrawals)
@@ -348,11 +372,17 @@ class PaymentController extends Controller
     public function laborAppointmentPayments(Request $request)
     {
         $request->validate([
-            'user_id' => 'required|exists:users,id',
+            'user_id' => 'nullable|exists:users,id',
             'appointment_id' => 'required|exists:appointments,id',
         ]);
 
-        $user = User::find($request->user_id);
+        $authUser = $request->user();
+        $targetUserId = $request->filled('user_id') ? (int) $request->user_id : (int) $authUser->id;
+        if ($authUser->role !== 'super_admin' && $targetUserId !== (int) $authUser->id) {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        $user = User::findOrFail($targetUserId);
 
         if ($user->role !== 'labor') {
             return response()->json([
@@ -363,8 +393,8 @@ class PaymentController extends Controller
 
         $appointment = Appointment::find($request->appointment_id);
 
-        // ensure appointment belongs to labor
-        if ($appointment->labor_id !== $user->id) {
+        // ensure appointment belongs to labor (employer_id column on appointments)
+        if ((int) $appointment->employer_id !== (int) $user->id) {
             return response()->json([
                 'status' => false,
                 'message' => 'Access denied',
@@ -391,12 +421,18 @@ class PaymentController extends Controller
     public function residentPayments(Request $request)
     {
         $request->validate([
-            'user_id' => 'required|exists:users,id',
+            'user_id' => 'nullable|exists:users,id',
             'payment_type' => 'nullable|in:advance,final',
             'date' => 'nullable|date',
         ]);
 
-        $resident = User::find($request->user_id);
+        $authUser = $request->user();
+        $targetUserId = $request->filled('user_id') ? (int) $request->user_id : (int) $authUser->id;
+        if ($authUser->role !== 'super_admin' && $targetUserId !== (int) $authUser->id) {
+            return response()->json(['status' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        $resident = User::findOrFail($targetUserId);
 
         // ❌ Only resident allowed
         if ($resident->role !== 'customer') {

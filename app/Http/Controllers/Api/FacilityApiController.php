@@ -165,7 +165,7 @@ class FacilityApiController extends Controller
             ->when($request->filled('category'), fn($q) => $q->where('category', $request->category))
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
             ->when($request->filled('search'), function ($q) use ($request) {
-                $s = trim($request->search);
+                $s = addcslashes(trim((string) $request->search), '%_\\');
                 $q->where(function ($sq) use ($s) {
                     $sq->where('name', 'LIKE', "%{$s}%")
                        ->orWhere('asset_code', 'LIKE', "%{$s}%");
@@ -353,6 +353,10 @@ class FacilityApiController extends Controller
      */
     public function checklistsForAsset(Request $request, int $assetId): JsonResponse
     {
+        if ($err = $this->ensureRoleOrPermission(['employee', 'labor'], ['facility_checklist_submit', 'facility_checklist_index', 'facility_checklist_show', 'facility_dashboard_index'], 'Unauthorized to view asset checklist templates.')) {
+            return $err;
+        }
+
         $asset = FacilityAsset::find($assetId);
         if (!$asset) {
             return response()->json(['success' => false, 'status' => false, 'message' => 'Asset not found.'], 404);
@@ -530,18 +534,20 @@ class FacilityApiController extends Controller
             return response()->json(['success' => false, 'status' => false, 'message' => 'Validation error', 'errors' => $validator->errors()], 422);
         }
 
-        try {
-            $updated = $this->facilityService->completePreventiveMaintenance($pm, auth()->user(), $validator->validated());
+        return $this->idempotencyService->execute($request, "facility.pm.{$id}.complete", function () use ($pm, $validator) {
+            try {
+                $updated = $this->facilityService->completePreventiveMaintenance($pm, auth()->user(), $validator->validated());
 
-            return response()->json([
-                'success' => true,
-                'status'  => true,
-                'message' => 'Preventive maintenance completed.',
-                'data'    => $updated,
-            ]);
-        } catch (InvalidArgumentException $e) {
-            return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
-        }
+                return response()->json([
+                    'success' => true,
+                    'status'  => true,
+                    'message' => 'Preventive maintenance completed.',
+                    'data'    => $updated,
+                ]);
+            } catch (InvalidArgumentException $e) {
+                return response()->json(['success' => false, 'status' => false, 'message' => $e->getMessage()], 422);
+            }
+        });
     }
 
     /**
@@ -611,10 +617,13 @@ class FacilityApiController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'asset_id'     => 'nullable|exists:facility_assets,id',
-            'building_id'  => 'nullable|exists:facility_buildings,id',
-            'location_id'  => 'nullable|exists:facility_locations,id',
-            'assigned_to'  => 'nullable|exists:users,id',
+            'asset_id'                   => 'nullable|exists:facility_assets,id',
+            'building_id'                => 'nullable|exists:facility_buildings,id',
+            'location_id'                => 'nullable|exists:facility_locations,id',
+            'ticket_id'                  => 'nullable|exists:tickets,id',
+            'checklist_log_id'           => 'nullable|exists:asset_checklist_logs,id',
+            'preventive_maintenance_id'  => 'nullable|exists:preventive_maintenances,id',
+            'assigned_to'                => 'nullable|exists:users,id',
             'vendor_name'  => 'nullable|string|max:150',
             'vendor_phone' => 'nullable|string|max:40',
             'title'        => 'required|string|max:255',

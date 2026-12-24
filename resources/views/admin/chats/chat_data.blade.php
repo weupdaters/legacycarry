@@ -724,14 +724,15 @@
           const chatItem = document.createElement('div');
           chatItem.className = `chat-item ${currentChatId === doc.id ? 'active' : ''}`;
           chatItem.dataset.id = doc.id;
+          const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
           chatItem.innerHTML = `
-                <div class="chat-avatar">${initials}</div>
+                <div class="chat-avatar">${esc(initials)}</div>
                 <div class="chat-info">
-                    <div class="chat-users">${title}</div>
-                    <div class="chat-preview">${truncatedMessage || 'No messages yet'}</div>
+                    <div class="chat-users">${esc(title)}</div>
+                    <div class="chat-preview">${esc(truncatedMessage || 'No messages yet')}</div>
                 </div>
                 <div class="chat-meta">
-                    <div class="chat-time">${lastTime}</div>
+                    <div class="chat-time">${esc(lastTime)}</div>
                 </div>
             `;
 
@@ -860,11 +861,12 @@
             const time = formatMessageTime(message.createdAt);
             const messageDate = formatMessageDate(message.createdAt);
 
+            const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
             // Add date separator if date changed
             if (messageDate !== lastDate) {
               messagesContainer.insertAdjacentHTML('beforeend', `
                         <div class="message-date">
-                            <span class="date-label">${messageDate}</span>
+                            <span class="date-label">${esc(messageDate)}</span>
                         </div>
                     `);
               lastDate = messageDate;
@@ -872,15 +874,15 @@
 
             messagesContainer.insertAdjacentHTML('beforeend', `
                     <div class="message-row ${isLeft ? 'left' : 'right'}">
-                        ${isLeft ? `<div class="message-avatar">${initials}</div>` : ''}
+                        ${isLeft ? `<div class="message-avatar">${esc(initials)}</div>` : ''}
                         <div class="message-content">
-                            ${isLeft ? `<div class="message-sender">${senderName}</div>` : ''}
+                            ${isLeft ? `<div class="message-sender">${esc(senderName)}</div>` : ''}
                             <div class="message-bubble">
-                                <div class="message-text">${message.text || ''}</div>
-                                <div class="message-time">${time}</div>
+                                <div class="message-text">${esc(message.text || '')}</div>
+                                <div class="message-time">${esc(time)}</div>
                             </div>
                         </div>
-                        ${!isLeft ? `<div class="message-avatar">${initials}</div>` : ''}
+                        ${!isLeft ? `<div class="message-avatar">${esc(initials)}</div>` : ''}
                     </div>
                 `);
           });
@@ -972,7 +974,9 @@
 
       // Create toast
       const toast = document.createElement('div');
-      toast.className = `toast align-items-center text-white bg-${type === 'error' ? 'danger' : type} border-0`;
+      const escToast = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+      const safeType = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+      toast.className = `toast align-items-center text-white bg-${safeType === 'error' ? 'danger' : safeType} border-0`;
       toast.setAttribute('role', 'alert');
       toast.setAttribute('aria-live', 'assertive');
       toast.setAttribute('aria-atomic', 'true');
@@ -980,8 +984,8 @@
       toast.innerHTML = `
         <div class="d-flex">
             <div class="toast-body">
-                <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : type === 'warning' ? 'exclamation-triangle' : 'info-circle'} me-2"></i>
-                ${message}
+                <i class="fas fa-${safeType === 'success' ? 'check-circle' : safeType === 'error' ? 'exclamation-circle' : safeType === 'warning' ? 'exclamation-triangle' : 'info-circle'} me-2"></i>
+                ${escToast(message)}
             </div>
             <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
         </div>

@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\ResidentAssignment;
 use App\Models\Society;
 use App\Models\User;
+use App\Services\SecureUploadService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class ResidentAssignController extends Controller
 {
@@ -81,7 +83,13 @@ class ResidentAssignController extends Controller
                 'name' => 'required|string|max:255',
                 'email' => 'required|email|unique:users,email',
                 'phone' => 'required|string|max:20|unique:users,phone',
+                'password' => 'nullable|string|min:8',
+                'avatar' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:2048',
             ]);
+
+            if ($errMsg = SecureUploadService::validateImageFile($request->file('avatar'))) {
+                return back()->withInput()->withErrors(['avatar' => $errMsg]);
+            }
 
             // Handle avatar upload safely
             $avatarPath = null;
@@ -93,7 +101,7 @@ class ResidentAssignController extends Controller
                 'name' => $request->name,
                 'email' => $request->email,
                 'phone' => $request->phone,
-                'password' => $request->password ? bcrypt($request->password) : bcrypt('123456'),
+                'password' => $request->password ? bcrypt($request->password) : bcrypt(Str::random(16)),
                 'role' => 'resident',
                 'language' => 'English',
                 'region' => 'India',
@@ -143,16 +151,19 @@ class ResidentAssignController extends Controller
      */
     public function update(Request $request, $id)
     {
+        $assign = ResidentAssignment::findOrFail($id);
+        $user = $assign->user;
+        if (!$user) {
+            abort(404, 'Assigned user record not found.');
+        }
+
         $request->validate([
             'society_id' => 'required|integer|exists:societies,id',
             'name' => 'required|string|max:255',
-            'email' => 'required|email',
-            'phone' => 'required|string|max:20',
-            'password' => 'nullable|string|min:6',
+            'email' => 'required|email|unique:users,email,' . $user->id,
+            'phone' => 'required|string|max:20|unique:users,phone,' . $user->id,
+            'password' => 'nullable|string|min:8',
         ]);
-
-        $assign = ResidentAssignment::findOrFail($id);
-        $user = $assign->user;
 
         // Update user profile
         $user->name = $request->name;

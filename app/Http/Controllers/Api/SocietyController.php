@@ -37,6 +37,13 @@ class SocietyController extends Controller
     // Create new Society with validation
     public function store(Request $request)
     {
+        if (!$request->user() || $request->user()->role !== 'super_admin') {
+            return response()->json([
+                'status' => false,
+                'message' => 'Unauthorized. Only Super Admins can create or modify societies.',
+            ], 403);
+        }
+
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
             'city_id' => 'required|exists:cities,id',
