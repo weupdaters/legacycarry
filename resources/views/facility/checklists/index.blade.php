@@ -57,6 +57,16 @@
               </div>
             </div>
 
+            <div class="mb-3">
+              <label class="form-label small fw-semibold">Assign Specific Staff (Optional)</label>
+              <select name="assigned_to" class="form-select form-select-sm">
+                <option value="">-- Any Authorized Society Staff --</option>
+                @foreach($staffUsers ?? [] as $staff)
+                  <option value="{{ $staff->id }}">{{ $staff->name }}</option>
+                @endforeach
+              </select>
+            </div>
+
             <div class="row g-2 mb-3">
               <div class="col-md-4">
                 <label class="form-label small fw-semibold">Frequency</label>
@@ -173,91 +183,6 @@
                     </form>
                   </td>
                 </tr>
-
-                {{-- Edit Checklist Modal --}}
-                <div class="modal fade" id="editChecklistModal{{ $chk->id }}" tabindex="-1">
-                  <div class="modal-dialog modal-lg">
-                    <form method="POST" action="{{ route($routePrefix . '.checklists.update', $chk->id) }}" class="modal-content">
-                      @csrf @method('PUT')
-                      <div class="modal-header">
-                        <h6 class="modal-title fw-bold">Edit Checklist: {{ $chk->title }}</h6>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                      </div>
-                      <div class="modal-body">
-                        <div class="mb-3">
-                          <label class="form-label small fw-semibold">Title <span class="text-danger">*</span></label>
-                          <input type="text" name="title" class="form-control form-control-sm" value="{{ $chk->title }}" required>
-                        </div>
-                        <div class="row g-2 mb-3">
-                          <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Specific Asset</label>
-                            <select name="asset_id" class="form-select form-select-sm">
-                              <option value="">-- Category-wide --</option>
-                              @foreach($assets as $ast)
-                                <option value="{{ $ast->id }}" {{ $chk->asset_id == $ast->id ? 'selected' : '' }}>{{ $ast->name }}</option>
-                              @endforeach
-                            </select>
-                          </div>
-                          <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Category</label>
-                            <select name="category" class="form-select form-select-sm">
-                              <option value="">-- Select --</option>
-                              @foreach($categories as $k => $v)
-                                <option value="{{ $k }}" {{ $chk->category == $k ? 'selected' : '' }}>{{ $v }}</option>
-                              @endforeach
-                            </select>
-                          </div>
-                          <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Frequency</label>
-                            <select name="frequency" class="form-select form-select-sm" required>
-                              @foreach(['daily', 'weekly', 'monthly'] as $freq)
-                                <option value="{{ $freq }}" {{ $chk->frequency == $freq ? 'selected' : '' }}>{{ ucfirst($freq) }}</option>
-                              @endforeach
-                            </select>
-                          </div>
-                        </div>
-                        <div class="d-flex gap-4 mb-3">
-                          <div class="form-check">
-                            <input type="checkbox" name="requires_qr_scan" value="1" class="form-check-input" {{ $chk->requires_qr_scan ? 'checked' : '' }}>
-                            <label class="form-check-label small">Require QR Scan</label>
-                          </div>
-                          <div class="form-check">
-                            <input type="checkbox" name="requires_photo" value="1" class="form-check-input" {{ $chk->requires_photo ? 'checked' : '' }}>
-                            <label class="form-check-label small">Require Live Photo</label>
-                          </div>
-                        </div>
-                        <label class="form-label small fw-semibold">Checklist Items</label>
-                        @foreach(($chk->items ?? []) as $iIdx => $cItem)
-                          <div class="row g-2 mb-2 border rounded p-2 bg-light">
-                            <div class="col-5">
-                              <input type="text" name="items[{{ $iIdx }}][label]" class="form-control form-control-sm" value="{{ $cItem['label'] ?? '' }}" required>
-                            </div>
-                            <div class="col-3">
-                              <select name="items[{{ $iIdx }}][type]" class="form-select form-select-sm">
-                                <option value="boolean" {{ ($cItem['type'] ?? '') == 'boolean' ? 'selected' : '' }}>Yes/No</option>
-                                <option value="number" {{ ($cItem['type'] ?? '') == 'number' ? 'selected' : '' }}>Number</option>
-                                <option value="text" {{ ($cItem['type'] ?? '') == 'text' ? 'selected' : '' }}>Text</option>
-                              </select>
-                            </div>
-                            <div class="col-2">
-                              <input type="text" name="items[{{ $iIdx }}][unit]" class="form-control form-control-sm" value="{{ $cItem['unit'] ?? '' }}" placeholder="Unit">
-                            </div>
-                            <div class="col-2 d-flex align-items-center">
-                              <div class="form-check">
-                                <input type="checkbox" name="items[{{ $iIdx }}][required]" value="1" class="form-check-input" {{ !empty($cItem['required']) ? 'checked' : '' }}>
-                                <label class="form-check-label small">Req</label>
-                              </div>
-                            </div>
-                          </div>
-                        @endforeach
-                      </div>
-                      <div class="modal-footer">
-                        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary btn-sm">Update Checklist</button>
-                      </div>
-                    </form>
-                  </div>
-                </div>
               @empty
                 <tr><td colspan="6" class="text-center py-5 text-muted">No checklist templates created yet.</td></tr>
               @endforelse
@@ -270,6 +195,95 @@
       </div>
     </div>
   </div>
+
+  @foreach($checklists as $chk)
+    {{-- Edit Checklist Modal --}}
+    <div class="modal fade" id="editChecklistModal{{ $chk->id }}" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content bg-white">
+          <form method="POST" action="{{ route($routePrefix . '.checklists.update', $chk->id) }}">
+            @csrf @method('PUT')
+            <div class="modal-header">
+              <h6 class="modal-title fw-bold">Edit Checklist: {{ $chk->title }}</h6>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">Title <span class="text-danger">*</span></label>
+                <input type="text" name="title" class="form-control form-control-sm" value="{{ $chk->title }}" required>
+              </div>
+              <div class="row g-2 mb-3">
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Specific Asset</label>
+                  <select name="asset_id" class="form-select form-select-sm">
+                    <option value="">-- Category-wide --</option>
+                    @foreach($assets as $ast)
+                      <option value="{{ $ast->id }}" {{ $chk->asset_id == $ast->id ? 'selected' : '' }}>{{ $ast->name }}</option>
+                    @endforeach
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Category</label>
+                  <select name="category" class="form-select form-select-sm">
+                    <option value="">-- Select --</option>
+                    @foreach($categories as $k => $v)
+                      <option value="{{ $k }}" {{ $chk->category == $k ? 'selected' : '' }}>{{ $v }}</option>
+                    @endforeach
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Frequency</label>
+                  <select name="frequency" class="form-select form-select-sm" required>
+                    @foreach(['daily', 'weekly', 'monthly'] as $freq)
+                      <option value="{{ $freq }}" {{ $chk->frequency == $freq ? 'selected' : '' }}>{{ ucfirst($freq) }}</option>
+                    @endforeach
+                  </select>
+                </div>
+              </div>
+              <div class="d-flex gap-4 mb-3">
+                <div class="form-check">
+                  <input type="checkbox" name="requires_qr_scan" value="1" class="form-check-input" {{ $chk->requires_qr_scan ? 'checked' : '' }}>
+                  <label class="form-check-label small">Require QR Scan</label>
+                </div>
+                <div class="form-check">
+                  <input type="checkbox" name="requires_photo" value="1" class="form-check-input" {{ $chk->requires_photo ? 'checked' : '' }}>
+                  <label class="form-check-label small">Require Live Photo</label>
+                </div>
+              </div>
+              <label class="form-label small fw-semibold">Checklist Items</label>
+              @foreach(($chk->items ?? []) as $iIdx => $cItem)
+                <div class="row g-2 mb-2 border rounded p-2 bg-light">
+                  <div class="col-5">
+                    <input type="text" name="items[{{ $iIdx }}][label]" class="form-control form-control-sm" value="{{ $cItem['label'] ?? '' }}" required>
+                  </div>
+                  <div class="col-3">
+                    <select name="items[{{ $iIdx }}][type]" class="form-select form-select-sm">
+                      <option value="boolean" {{ ($cItem['type'] ?? '') == 'boolean' ? 'selected' : '' }}>Yes/No</option>
+                      <option value="number" {{ ($cItem['type'] ?? '') == 'number' ? 'selected' : '' }}>Number</option>
+                      <option value="text" {{ ($cItem['type'] ?? '') == 'text' ? 'selected' : '' }}>Text</option>
+                    </select>
+                  </div>
+                  <div class="col-2">
+                    <input type="text" name="items[{{ $iIdx }}][unit]" class="form-control form-control-sm" value="{{ $cItem['unit'] ?? '' }}" placeholder="Unit">
+                  </div>
+                  <div class="col-2 d-flex align-items-center">
+                    <div class="form-check">
+                      <input type="checkbox" name="items[{{ $iIdx }}][required]" value="1" class="form-check-input" {{ !empty($cItem['required']) ? 'checked' : '' }}>
+                      <label class="form-check-label small">Req</label>
+                    </div>
+                  </div>
+                </div>
+              @endforeach
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary btn-sm">Update Checklist</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  @endforeach
 </div>
 @endsection
 

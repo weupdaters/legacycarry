@@ -211,6 +211,18 @@
           </a>
         </li>
         <li>
+          <a href="{{ route('admin.facility.categories.index') }}" class="tp-link {{ Request::routeIs('admin.facility.categories.*') ? 'active' : '' }}">
+            <i data-feather="tag"></i>
+            <span>Asset Categories</span>
+          </a>
+        </li>
+        <li>
+          <a href="{{ route('admin.facility.staff.index') }}" class="tp-link {{ Request::routeIs('admin.facility.staff.*') ? 'active' : '' }}">
+            <i data-feather="user-check"></i>
+            <span>Assign Facility Staff</span>
+          </a>
+        </li>
+        <li>
           <a href="{{ route('admin.facility.assets.index') }}" class="tp-link {{ Request::routeIs('admin.facility.assets.*') ? 'active' : '' }}">
             <i data-feather="package"></i>
             <span>Assets & QR Codes</span>
@@ -225,7 +237,7 @@
         <li>
           <a href="{{ route('admin.facility.pm.index') }}" class="tp-link {{ Request::routeIs('admin.facility.pm.*') ? 'active' : '' }}">
             <i data-feather="calendar"></i>
-            <span>Preventive / AMC</span>
+            <span>Scheduled Service / AMC</span>
           </a>
         </li>
         <li>

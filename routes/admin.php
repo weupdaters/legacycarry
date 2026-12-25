@@ -351,6 +351,16 @@ Route::middleware(['isSuperAdmin'])->prefix('admin')->group(function () {
         Route::delete('/locations/{id}', [\App\Http\Controllers\Admin\Facility\BuildingController::class, 'destroyLocation'])->name('locations.destroy')->whereNumber('id');
         Route::get('/buildings/{buildingId}/locations-ajax', [\App\Http\Controllers\Admin\Facility\BuildingController::class, 'locationsAjax'])->name('buildings.locations-ajax')->whereNumber('buildingId');
 
+        // Asset Categories & Facility Staff
+        Route::get('/categories', [\App\Http\Controllers\Admin\Facility\AssetCategoryController::class, 'index'])->name('categories.index');
+        Route::post('/categories', [\App\Http\Controllers\Admin\Facility\AssetCategoryController::class, 'store'])->name('categories.store');
+        Route::put('/categories/{id}', [\App\Http\Controllers\Admin\Facility\AssetCategoryController::class, 'update'])->name('categories.update')->whereNumber('id');
+        Route::delete('/categories/{id}', [\App\Http\Controllers\Admin\Facility\AssetCategoryController::class, 'destroy'])->name('categories.destroy')->whereNumber('id');
+
+        Route::get('/staff', [\App\Http\Controllers\Admin\Facility\FacilityStaffController::class, 'index'])->name('staff.index');
+        Route::get('/staff/lookup', [\App\Http\Controllers\Admin\Facility\FacilityStaffController::class, 'lookupByPhone'])->name('staff.lookup');
+        Route::post('/staff', [\App\Http\Controllers\Admin\Facility\FacilityStaffController::class, 'store'])->name('staff.store');
+
         // Asset Inventory & QR Codes
         Route::get('/assets', [\App\Http\Controllers\Admin\Facility\AssetController::class, 'index'])->name('assets.index');
         Route::get('/assets/create', [\App\Http\Controllers\Admin\Facility\AssetController::class, 'create'])->name('assets.create');

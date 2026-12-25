@@ -31,12 +31,21 @@
             <form method="POST" action="{{ route('admin.permissions.store', $user->id) }}" id="permissionForm">
               @csrf
 
-              <!-- Check All -->
-              <div class="form-check mb-3">
-                <input class="form-check-input" type="checkbox" id="checkAll">
-                <label class="form-check-label fw-semibold" for="checkAll">
-                  Check All Permissions
-                </label>
+              <!-- Check All & 1-Click Quick Role Presets -->
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-2 bg-light rounded border">
+                <div class="form-check m-0">
+                  <input class="form-check-input" type="checkbox" id="checkAll">
+                  <label class="form-check-label fw-semibold" for="checkAll">
+                    Check All Permissions
+                  </label>
+                </div>
+                <div class="d-flex flex-wrap gap-1 align-items-center">
+                  <span class="small text-muted fw-semibold me-1">Quick Role:</span>
+                  <button type="button" class="btn btn-outline-primary btn-sm quick-role-btn" data-preset="manager">Facility Manager</button>
+                  <button type="button" class="btn btn-outline-success btn-sm quick-role-btn" data-preset="technician">Maintenance Technician</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm quick-role-btn" data-preset="guard">Security Guard</button>
+                  <button type="button" class="btn btn-outline-danger btn-sm quick-role-btn" data-preset="clear">Clear All</button>
+                </div>
               </div>
 
               <!-- Table -->
@@ -76,6 +85,7 @@
                           <td class="text-center">
                             @if ($perm)
                               <input type="checkbox" name="permissions[]" value="{{ $perm->id }}"
+                                data-code="{{ $perm->permission_code ?? $perm->name }}"
                                 class="form-check-input child-checkbox" 
                                 title="{{ $perm->label ?? ucfirst($action) }}"
                                 @if (in_array($perm->id, $userPermissions)) checked @endif>
@@ -98,6 +108,7 @@
                                 <div class="form-check form-check-inline m-0 bg-white border rounded px-2 py-1 shadow-sm">
                                   <input type="checkbox" name="permissions[]" value="{{ $extra->id }}"
                                     id="perm_{{ $extra->id }}"
+                                    data-code="{{ $extra->permission_code ?? $extra->name }}"
                                     class="form-check-input child-checkbox me-1"
                                     @if (in_array($extra->id, $userPermissions)) checked @endif>
                                   <label class="form-check-label small" for="perm_{{ $extra->id }}" style="cursor: pointer; font-size: 11px;">
@@ -173,6 +184,34 @@
         if (checkAll && allCheckboxes.length > 0) {
           checkAll.checked = [...allCheckboxes].every(cb => cb.checked);
         }
+      });
+    });
+
+    const QUICK_PRESETS = {
+      manager: [
+        'facility_building_index', 'facility_building_show', 'facility_building_create', 'facility_building_edit',
+        'facility_asset_index', 'facility_asset_show', 'facility_asset_create', 'facility_asset_edit',
+        'facility_checklist_index', 'facility_checklist_show', 'facility_checklist_create', 'facility_checklist_edit', 'facility_checklist_submit',
+        'facility_pm_index', 'facility_pm_show', 'facility_pm_create', 'facility_pm_edit', 'facility_pm_complete',
+        'facility_work_order_index', 'facility_work_order_show', 'facility_work_order_create', 'facility_work_order_edit', 'facility_work_order_assign', 'facility_work_order_execute', 'facility_work_order_verify',
+        'facility_reports_view', 'facility_reports_export'
+      ],
+      technician: [
+        'facility_asset_index', 'facility_asset_show',
+        'facility_checklist_index', 'facility_checklist_show', 'facility_checklist_submit',
+        'facility_work_order_index', 'facility_work_order_show', 'facility_work_order_create', 'facility_work_order_execute'
+      ],
+      guard: ['facility_asset_show'],
+      clear: []
+    };
+
+    document.querySelectorAll('.quick-role-btn').forEach(btn => {
+      btn.addEventListener('click', function() {
+        const codes = QUICK_PRESETS[this.dataset.preset] || [];
+        document.querySelectorAll('.child-checkbox').forEach(cb => {
+          cb.checked = codes.includes(cb.dataset.code);
+        });
+        updateParentCheckboxes();
       });
     });
   </script>

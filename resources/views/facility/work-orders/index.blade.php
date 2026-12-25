@@ -136,9 +136,9 @@
       <div class="modal-body">
         <div class="row g-3">
           @if($isSuperAdmin)
-            <div class="col-md-6">
+            <div class="col-md-12">
               <label class="form-label small fw-semibold">Society <span class="text-danger">*</span></label>
-              <select name="society_id" class="form-select form-select-sm" required>
+              <select name="society_id" id="woSocietySelect" class="form-select form-select-sm" required>
                 <option value="">-- Select Society --</option>
                 @foreach($societies as $soc)
                   <option value="{{ $soc->id }}" {{ (int)($societyId ?? 0) === (int)$soc->id ? 'selected' : '' }}>{{ $soc->name }}</option>
@@ -147,20 +147,20 @@
             </div>
           @endif
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Asset (Optional)</label>
-            <select name="asset_id" class="form-select form-select-sm">
-              <option value="">-- General / No Specific Asset --</option>
-              @foreach($assets as $ast)
-                <option value="{{ $ast->id }}">{{ $ast->name }} ({{ $ast->asset_code }})</option>
+            <label class="form-label small fw-semibold">Building / Tower (Optional)</label>
+            <select name="building_id" id="woBuildingSelect" class="form-select form-select-sm">
+              <option value="">-- All / Select Building --</option>
+              @foreach($buildings as $bld)
+                <option value="{{ $bld->id }}" data-society="{{ $bld->society_id }}">{{ $bld->name }}</option>
               @endforeach
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label small fw-semibold">Building (If no asset)</label>
-            <select name="building_id" class="form-select form-select-sm">
-              <option value="">-- Select Building --</option>
-              @foreach($buildings as $bld)
-                <option value="{{ $bld->id }}">{{ $bld->name }}</option>
+            <label class="form-label small fw-semibold">Asset (Optional)</label>
+            <select name="asset_id" id="woAssetSelect" class="form-select form-select-sm">
+              <option value="">-- General / No Specific Asset --</option>
+              @foreach($assets as $ast)
+                <option value="{{ $ast->id }}" data-society="{{ $ast->society_id }}" data-building="{{ $ast->building_id }}">{{ $ast->name }} ({{ $ast->asset_code }})</option>
               @endforeach
             </select>
           </div>
@@ -191,10 +191,10 @@
           </div>
           <div class="col-md-4">
             <label class="form-label small fw-semibold">Assign Staff</label>
-            <select name="assigned_to" class="form-select form-select-sm">
+            <select name="assigned_to" id="woStaffSelect" class="form-select form-select-sm">
               <option value="">-- Unassigned --</option>
               @foreach($staffUsers as $staff)
-                <option value="{{ $staff->id }}">{{ $staff->name }}</option>
+                <option value="{{ $staff->id }}" data-society="{{ $staff->user_society_id }}" data-role="{{ $staff->role }}">{{ $staff->name }}</option>
               @endforeach
             </select>
           </div>
@@ -205,6 +205,18 @@
           <div class="col-md-4">
             <label class="form-label small fw-semibold">Vendor Phone</label>
             <input type="text" name="vendor_phone" class="form-control form-control-sm" placeholder="Optional">
+          </div>
+          <div class="col-md-6 d-flex align-items-center">
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" name="is_payable" value="1" id="woPayableSwitch">
+              <label class="form-check-label small fw-semibold" for="woPayableSwitch">
+                Payable to Staff Wallet on Approval (Optional)
+              </label>
+            </div>
+          </div>
+          <div class="col-md-6" id="woPayoutWrap" style="display:none;">
+            <label class="form-label small fw-semibold">Approved Payout Amount (₹)</label>
+            <input type="number" step="0.01" min="0" name="payout_amount" class="form-control form-control-sm" placeholder="e.g. 500.00">
           </div>
           <div class="col-12">
             <label class="form-label small fw-semibold">Before Photo (Optional)</label>
@@ -219,4 +231,58 @@
     </form>
   </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const socSel = document.getElementById('woSocietySelect');
+  const bldSel = document.getElementById('woBuildingSelect');
+  const astSel = document.getElementById('woAssetSelect');
+  const stfSel = document.getElementById('woStaffSelect');
+  const paySw  = document.getElementById('woPayableSwitch');
+  const payBox = document.getElementById('woPayoutWrap');
+
+  function filterOptions() {
+    const soc = socSel ? socSel.value : '';
+
+    if (bldSel) {
+      [...bldSel.options].forEach(opt => {
+        if (!opt.value) return;
+        opt.hidden = soc !== '' && opt.dataset.society !== soc;
+      });
+      if (bldSel.selectedOptions[0]?.hidden) bldSel.value = '';
+    }
+
+    if (astSel) {
+      const curBld = bldSel ? bldSel.value : '';
+      [...astSel.options].forEach(opt => {
+        if (!opt.value) return;
+        const matchSoc = soc === '' || opt.dataset.society === soc;
+        const matchBld = curBld === '' || opt.dataset.building === curBld;
+        opt.hidden = !(matchSoc && matchBld);
+      });
+      if (astSel.selectedOptions[0]?.hidden) astSel.value = '';
+    }
+
+    if (stfSel) {
+      [...stfSel.options].forEach(opt => {
+        if (!opt.value) return;
+        if (soc === '' || opt.dataset.role === 'super_admin') {
+          opt.hidden = false;
+        } else {
+          opt.hidden = opt.dataset.society !== soc;
+        }
+      });
+      if (stfSel.selectedOptions[0]?.hidden) stfSel.value = '';
+    }
+  }
+
+  socSel?.addEventListener('change', filterOptions);
+  bldSel?.addEventListener('change', filterOptions);
+  filterOptions();
+
+  paySw?.addEventListener('change', function() {
+    if (payBox) payBox.style.display = this.checked ? 'block' : 'none';
+  });
+});
+</script>
 @endsection

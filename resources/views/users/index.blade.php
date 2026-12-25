@@ -28,8 +28,6 @@
                         <div class="alert alert-success">{{ session('success') }}</div>
                     @endif
 
-                   
-                <div class="card-body">
                     <div class="table-responsive">
                         <table class="table datatable" id="datatable_1">
                             <thead>

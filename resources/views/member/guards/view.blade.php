@@ -180,8 +180,8 @@
                     <p><strong>Owner:</strong> {{ $user->details->flat->owner_name ?? 'N/A' }}</p>
                     <p><strong>Status:</strong>
                         <span class="badge bg-info">{{ $user->details->flat->status ?? 'N/A' }}</span>
-                    </p> --}}
-        </div>
+                    </p>
+                </div> --}}
 
         {{-- Emergency --}}
         <div class="section-title">Emergency Contact</div>
@@ -189,10 +189,9 @@
         <p><strong>Phone:</strong> {{ $user->details->emergency_contact_phone ?? '-' }}</p>
 
         <p class="mt-3"><strong>Joined:</strong> {{ $user->created_at->format('d M Y') }}</p>
+        </div>
       </div>
 
     </div>
-  </div>
-
   </div>
 @endsection

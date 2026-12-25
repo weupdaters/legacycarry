@@ -71,9 +71,11 @@ class WorkOrderController extends Controller
             'vendor_phone' => 'nullable|string|max:40',
             'title'        => 'required|string|max:255',
             'description'  => 'nullable|string|max:2000',
-            'priority'     => 'required|in:low,medium,high,urgent',
-            'work_type'    => 'required|in:' . implode(',', array_keys(WorkOrder::WORK_TYPES)),
-            'before_photo' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
+            'priority'      => 'required|in:low,medium,high,urgent',
+            'work_type'     => 'required|in:' . implode(',', array_keys(WorkOrder::WORK_TYPES)),
+            'is_payable'    => 'nullable|boolean',
+            'payout_amount' => 'nullable|numeric|min:0|max:' . FacilityService::MAX_COST,
+            'before_photo'  => 'nullable|file|mimes:jpg,jpeg,png,webp|max:5120',
         ]);
 
         if ($errMsg = SecureUploadService::validateImageFile($request->file('before_photo'))) {

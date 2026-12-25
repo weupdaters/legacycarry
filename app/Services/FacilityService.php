@@ -700,7 +700,10 @@ class FacilityService
                 'work_type'                 => $data['work_type'] ?? 'breakdown',
                 'status'                    => $initialStatus,
                 'before_photo'              => $beforePhotoPath,
-            ]);
+            ] + (\Illuminate\Support\Facades\Schema::hasColumn('work_orders', 'is_payable') ? [
+                'is_payable'    => !empty($data['is_payable']),
+                'payout_amount' => !empty($data['is_payable']) && isset($data['payout_amount']) ? round((float) $data['payout_amount'], 2) : null,
+            ] : []));
 
             if ($asset && ($data['work_type'] ?? 'breakdown') === 'breakdown' && $asset->status === 'active') {
                 $asset->update(['status' => 'under_maintenance']);
@@ -1085,6 +1088,23 @@ class FacilityService
     protected function syncPostVerificationLinks(WorkOrder $wo, User $actor): void
     {
         $this->restoreAssetIfClear($wo);
+
+        if ($wo->is_payable && (float) $wo->payout_amount > 0 && $wo->assigned_to && !$wo->payout_payment_id) {
+            $payment = \App\Models\Payment::create([
+                'payer_id'          => $actor->id,
+                'payee_id'          => $wo->assigned_to,
+                'amount'            => (float) $wo->payout_amount,
+                'currency'          => 'INR',
+                'payment_method'    => 'wallet',
+                'payment_type'      => 'final',
+                'target_account'    => 'employee_wallet',
+                'payment_reference' => 'WO-PAY-' . $wo->wo_number,
+                'status'            => 'success',
+                'paid_at'           => now(),
+                'notes'             => "Work Order #{$wo->wo_number} approved payout",
+            ]);
+            $wo->update(['payout_payment_id' => $payment->id]);
+        }
 
         if ($wo->ticket_id) {
             $ticket = Ticket::find($wo->ticket_id);

@@ -60,7 +60,7 @@ class AssetController extends Controller
             'assets'     => $assets,
             'qrDataUris' => $qrDataUris,
             'buildings'  => $buildings,
-            'categories' => FacilityAsset::CATEGORIES,
+            'categories' => FacilityAsset::allCategories($societyId),
             'statuses'   => FacilityAsset::STATUSES,
         ]));
     }
@@ -79,7 +79,7 @@ class AssetController extends Controller
         return view('facility.assets.form', array_merge($ctx, [
             'asset'      => new FacilityAsset(['status' => 'active']),
             'buildings'  => $buildings,
-            'categories' => FacilityAsset::CATEGORIES,
+            'categories' => FacilityAsset::allCategories($societyId),
             'statuses'   => FacilityAsset::STATUSES,
             'isEdit'     => false,
         ]));
@@ -96,7 +96,7 @@ class AssetController extends Controller
             'location_id'      => 'nullable|exists:facility_locations,id',
             'name'             => 'required|string|max:200',
             'asset_code'       => 'nullable|string|max:60|unique:facility_assets,asset_code',
-            'category'         => 'required|in:' . implode(',', array_keys(FacilityAsset::CATEGORIES)),
+            'category'         => 'required|in:' . implode(',', array_keys(FacilityAsset::allCategories($ctx['isSuperAdmin'] ? (int) $request->input('society_id') : $ctx['societyId']))),
             'brand'            => 'nullable|string|max:100',
             'model_number'     => 'nullable|string|max:100',
             'serial_number'    => 'nullable|string|max:120',
@@ -193,7 +193,7 @@ class AssetController extends Controller
             'asset'                => $asset,
             'qrDataUri'            => $qrDataUri,
             'applicableChecklists' => $applicableChecklists,
-            'categories'           => FacilityAsset::CATEGORIES,
+            'categories'           => FacilityAsset::allCategories($asset->society_id),
             'statuses'             => FacilityAsset::STATUSES,
         ]));
     }
@@ -213,7 +213,7 @@ class AssetController extends Controller
         return view('facility.assets.form', array_merge($ctx, [
             'asset'      => $asset,
             'buildings'  => $buildings,
-            'categories' => FacilityAsset::CATEGORIES,
+            'categories' => FacilityAsset::allCategories($asset->society_id),
             'statuses'   => FacilityAsset::STATUSES,
             'isEdit'     => true,
         ]));
@@ -230,7 +230,7 @@ class AssetController extends Controller
             'building_id'      => 'nullable|exists:facility_buildings,id',
             'location_id'      => 'nullable|exists:facility_locations,id',
             'name'             => 'required|string|max:200',
-            'category'         => 'required|in:' . implode(',', array_keys(FacilityAsset::CATEGORIES)),
+            'category'         => 'required|in:' . implode(',', array_keys(FacilityAsset::allCategories($asset->society_id))),
             'brand'            => 'nullable|string|max:100',
             'model_number'     => 'nullable|string|max:100',
             'serial_number'    => 'nullable|string|max:120',

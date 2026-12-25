@@ -41,7 +41,8 @@ class ChecklistController extends Controller
         return view('facility.checklists.index', array_merge($ctx, [
             'checklists' => $checklists,
             'assets'     => $assets,
-            'categories' => FacilityAsset::CATEGORIES,
+            'categories' => FacilityAsset::allCategories($societyId),
+            'staffUsers' => $this->staffUsersForSociety($societyId),
         ]));
     }
 
@@ -53,7 +54,8 @@ class ChecklistController extends Controller
         $validated = $request->validate([
             'society_id'       => $ctx['isSuperAdmin'] ? 'required|exists:societies,id' : 'nullable',
             'asset_id'         => 'nullable|exists:facility_assets,id',
-            'category'         => 'nullable|in:' . implode(',', array_keys(FacilityAsset::CATEGORIES)),
+            'category'         => 'nullable|in:' . implode(',', array_keys(FacilityAsset::allCategories($ctx['isSuperAdmin'] ? (int) $request->input('society_id') : $ctx['societyId']))),
+            'assigned_to'      => 'nullable|exists:users,id',
             'title'            => 'required|string|max:200',
             'description'      => 'nullable|string|max:1000',
             'frequency'        => 'required|in:daily,weekly,monthly',
@@ -102,6 +104,7 @@ class ChecklistController extends Controller
             'requires_qr_scan' => $request->boolean('requires_qr_scan'),
             'is_active'        => true,
             'created_by'       => $ctx['user']->id,
+            'assigned_to'      => $validated['assigned_to'] ?? null,
         ]);
 
         return back()->with('success', 'Checklist template created successfully.');
@@ -116,7 +119,8 @@ class ChecklistController extends Controller
 
         $validated = $request->validate([
             'asset_id'         => 'nullable|exists:facility_assets,id',
-            'category'         => 'nullable|in:' . implode(',', array_keys(FacilityAsset::CATEGORIES)),
+            'category'         => 'nullable|in:' . implode(',', array_keys(FacilityAsset::allCategories($checklist->society_id))),
+            'assigned_to'      => 'nullable|exists:users,id',
             'title'            => 'required|string|max:200',
             'description'      => 'nullable|string|max:1000',
             'frequency'        => 'required|in:daily,weekly,monthly',
@@ -160,6 +164,7 @@ class ChecklistController extends Controller
             'items'            => $items,
             'requires_photo'   => $request->boolean('requires_photo'),
             'requires_qr_scan' => $request->boolean('requires_qr_scan'),
+            'assigned_to'      => $validated['assigned_to'] ?? null,
         ]);
 
         return back()->with('success', 'Checklist template updated successfully.');

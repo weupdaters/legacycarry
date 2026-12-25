@@ -79,6 +79,8 @@
 
     {{ $appointments->links() }}
 
+        </div>
+    </div>
 </div>
 
 @endsection

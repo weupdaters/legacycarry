@@ -389,8 +389,6 @@
         </div>
     </div>
 
-</div>
-
 {{-- DOCUMENT VERIFICATION SECTION --}}
 <div class="glass-card mb-4">
     <div class="gradient-header p-3 d-flex justify-content-between align-items-center">
@@ -475,5 +473,6 @@
     </div>
 </div>
 
+</div>
 
 @endsection

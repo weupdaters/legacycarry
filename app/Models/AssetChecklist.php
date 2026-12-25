@@ -21,6 +21,7 @@ class AssetChecklist extends Model
         'requires_qr_scan',
         'is_active',
         'created_by',
+        'assigned_to',
     ];
 
     protected $casts = [
@@ -43,6 +44,11 @@ class AssetChecklist extends Model
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function assignee()
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
     }
 
     public function logs()

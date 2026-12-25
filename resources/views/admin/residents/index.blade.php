@@ -179,6 +179,7 @@
 
           </div><!-- end table -->
 
+          </div><!-- end card-body -->
         </div><!-- end card -->
       </div><!-- end col-12 -->
     </div><!-- end row -->

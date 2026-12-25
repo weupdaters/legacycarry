@@ -444,9 +444,7 @@
       </div>
     </div>
 
-  </div>
-
-  {{-- VEHICLES --}}
+    {{-- VEHICLES --}}
   <div class="glass-card mb-5">
     <div class="gradient-header p-3">
       <h5 class="fw-bold mb-0"><i class="mdi mdi-briefcase-outline"></i> Registered Vehicles</h5>
@@ -500,11 +498,11 @@
               @endforeach
             </tbody>
           </table>
+        </div>
         @else
           <div class="text-muted text-center">No vehicles registered</div>
       @endif
     </div>
-  </div>
   </div>
 
 
@@ -593,7 +591,7 @@
     </div>
   </div>
 
-
+  </div>
 
   @foreach ($documents as $doc)
     <div class="modal fade" id="docModal{{ $doc->id }}" tabindex="-1"

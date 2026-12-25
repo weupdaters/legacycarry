@@ -36,13 +36,18 @@ class PreventiveMaintenanceController extends Controller
 
         $assets = FacilityAsset::when($societyId, fn($q) => $q->where('society_id', $societyId))
             ->orderBy('name')
-            ->get(['id', 'society_id', 'name', 'asset_code']);
+            ->get(['id', 'society_id', 'building_id', 'name', 'asset_code']);
+
+        $buildings = \App\Models\FacilityBuilding::when($societyId, fn($q) => $q->where('society_id', $societyId))
+            ->orderBy('name')
+            ->get(['id', 'society_id', 'name']);
 
         $staffUsers = $this->staffUsersForSociety($societyId);
 
         return view('facility.preventive.index', array_merge($ctx, [
             'schedules'        => $schedules,
             'assets'           => $assets,
+            'buildings'        => $buildings,
             'staffUsers'       => $staffUsers,
             'maintenanceTypes' => PreventiveMaintenance::TYPES,
         ]));

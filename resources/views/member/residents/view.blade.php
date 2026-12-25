@@ -69,8 +69,6 @@
       </ol>
     </div>
 
-    </div>
-
     @php $avatar = $user->avatar_url; @endphp
 
     <!-- Modal -->
@@ -294,9 +292,7 @@
       </div>
     </div> --}}
 
-  </div>
-
-  {{-- VEHICLES --}}
+    {{-- VEHICLES --}}
   <div class="glass-card mb-5">
     <div class="gradient-header p-3">
       <h5 class="fw-bold mb-0"><i class="mdi mdi-briefcase-outline"></i> Registered Vehicles</h5>
@@ -351,11 +347,11 @@
               @endforeach
             </tbody>
           </table>
+        </div>
         @else
           <div class="text-muted text-center">No vehicles registered</div>
       @endif
     </div>
-  </div>
   </div>
 
   {{-- DOCUMENT VERIFICATION SECTION --}}
@@ -395,7 +391,6 @@
                       data-bs-target="#docModal{{ $doc->id }}">
                       View
                     </button>
-                    </a>
                   </td>
 
                   {{-- STATUS DROPDOWN --}}
@@ -439,6 +434,8 @@
       @endif
 
     </div>
+  </div>
+
   </div>
 
   @foreach ($documents as $doc)

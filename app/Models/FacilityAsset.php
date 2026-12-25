@@ -69,6 +69,41 @@ class FacilityAsset extends Model
         'retired'           => 'Retired',
     ];
 
+    /**
+     * Return merged global + society-specific active categories.
+     */
+    public static function allCategories(?int $societyId = null): array
+    {
+        $categories = self::CATEGORIES;
+
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('facility_asset_categories')) {
+                $rows = FacilityAssetCategory::where('is_active', true)
+                    ->where(function ($q) use ($societyId) {
+                        $q->whereNull('society_id');
+                        if ($societyId) {
+                            $q->orWhere('society_id', $societyId);
+                        }
+                    })
+                    ->orderByRaw('society_id IS NULL DESC')
+                    ->orderBy('name')
+                    ->get();
+
+                if ($rows->isNotEmpty()) {
+                    $dbMap = [];
+                    foreach ($rows as $row) {
+                        $dbMap[$row->slug] = $row->name;
+                    }
+                    return $dbMap;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Fallback to hardcoded defaults if table isn't migrated yet
+        }
+
+        return $categories;
+    }
+
     protected function serializeDate(\DateTimeInterface $date)
     {
         return $date->format('Y-m-d H:i:s');

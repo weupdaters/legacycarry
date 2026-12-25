@@ -1,11 +1,11 @@
 @extends($layout)
 
-@section('title', 'Preventive Maintenance & AMC')
+@section('title', 'Scheduled Service & AMC')
 
 @section('content')
 <div class="container-fluid">
   @include('facility.partials.alerts-and-nav', [
-    'pageTitle' => 'Preventive Maintenance & AMC Scheduler',
+    'pageTitle' => 'Scheduled Service & AMC Scheduler',
     'pageSubtitle' => 'Automated service calendar, due reminders, and AMC vendor tracking.',
   ])
 
@@ -13,17 +13,37 @@
     <div class="col-lg-4">
       <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white border-bottom">
-          <h6 class="fw-bold mb-0"><i class="bi bi-calendar-plus me-1 text-primary"></i> Schedule Service / AMC</h6>
+          <h6 class="fw-bold mb-0"><i class="bi bi-calendar-plus me-1 text-primary"></i> Create Scheduled Service / AMC</h6>
         </div>
         <div class="card-body">
           <form method="POST" action="{{ route($routePrefix . '.pm.store') }}">
             @csrf
+            @if($isSuperAdmin)
+              <div class="mb-2">
+                <label class="form-label small fw-semibold">Society</label>
+                <select id="pmSocietySelect" class="form-select form-select-sm">
+                  <option value="">-- All Societies --</option>
+                  @foreach($societies as $soc)
+                    <option value="{{ $soc->id }}" {{ (int)($societyId ?? 0) === (int)$soc->id ? 'selected' : '' }}>{{ $soc->name }}</option>
+                  @endforeach
+                </select>
+              </div>
+            @endif
+            <div class="mb-2">
+              <label class="form-label small fw-semibold">Building / Tower</label>
+              <select id="pmBuildingSelect" class="form-select form-select-sm">
+                <option value="">-- All Buildings --</option>
+                @foreach($buildings ?? [] as $bld)
+                  <option value="{{ $bld->id }}" data-society="{{ $bld->society_id }}">{{ $bld->name }}</option>
+                @endforeach
+              </select>
+            </div>
             <div class="mb-2">
               <label class="form-label small fw-semibold">Asset <span class="text-danger">*</span></label>
-              <select name="asset_id" class="form-select form-select-sm" required>
+              <select name="asset_id" id="pmAssetSelect" class="form-select form-select-sm" required>
                 <option value="">-- Select Asset --</option>
                 @foreach($assets as $ast)
-                  <option value="{{ $ast->id }}">{{ $ast->name }} ({{ $ast->asset_code }})</option>
+                  <option value="{{ $ast->id }}" data-society="{{ $ast->society_id }}" data-building="{{ $ast->building_id }}">{{ $ast->name }} ({{ $ast->asset_code }})</option>
                 @endforeach
               </select>
             </div>
@@ -80,10 +100,36 @@
                 <input type="number" step="0.01" name="estimated_cost" class="form-control form-control-sm">
               </div>
             </div>
-            <button type="submit" class="btn btn-primary btn-sm w-100">Create PM Schedule</button>
+            <button type="submit" class="btn btn-primary btn-sm w-100">Create Scheduled Service</button>
           </form>
         </div>
       </div>
+
+      <script>
+      document.addEventListener('DOMContentLoaded', function() {
+        const socSel = document.getElementById('pmSocietySelect');
+        const bldSel = document.getElementById('pmBuildingSelect');
+        const astSel = document.getElementById('pmAssetSelect');
+        function filterPm() {
+          const soc = socSel ? socSel.value : '';
+          if (bldSel) {
+            [...bldSel.options].forEach(o => { if (o.value) o.hidden = soc !== '' && o.dataset.society !== soc; });
+            if (bldSel.selectedOptions[0]?.hidden) bldSel.value = '';
+          }
+          const bld = bldSel ? bldSel.value : '';
+          if (astSel) {
+            [...astSel.options].forEach(o => {
+              if (!o.value) return;
+              o.hidden = !((soc === '' || o.dataset.society === soc) && (bld === '' || o.dataset.building === bld));
+            });
+            if (astSel.selectedOptions[0]?.hidden) astSel.value = '';
+          }
+        }
+        socSel?.addEventListener('change', filterPm);
+        bldSel?.addEventListener('change', filterPm);
+        filterPm();
+      });
+      </script>
 
       <div class="card border-0 shadow-sm">
         <div class="card-body">
@@ -164,120 +210,6 @@
                     </form>
                   </td>
                 </tr>
-
-                {{-- Edit PM Modal --}}
-                <div class="modal fade" id="editPmModal{{ $pm->id }}" tabindex="-1">
-                  <div class="modal-dialog">
-                    <form method="POST" action="{{ route($routePrefix . '.pm.update', $pm->id) }}" class="modal-content">
-                      @csrf @method('PUT')
-                      <div class="modal-header">
-                        <h6 class="modal-title fw-bold">Edit PM Schedule: {{ $pm->title }}</h6>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                      </div>
-                      <div class="modal-body">
-                        <div class="mb-2">
-                          <label class="form-label small fw-semibold">Asset</label>
-                          <select name="asset_id" class="form-select form-select-sm" required>
-                            @foreach($assets as $ast)
-                              <option value="{{ $ast->id }}" {{ $pm->asset_id == $ast->id ? 'selected' : '' }}>{{ $ast->name }}</option>
-                            @endforeach
-                          </select>
-                        </div>
-                        <div class="mb-2">
-                          <label class="form-label small fw-semibold">Task Title</label>
-                          <input type="text" name="title" class="form-control form-control-sm" value="{{ $pm->title }}" required>
-                        </div>
-                        <div class="row g-2 mb-2">
-                          <div class="col-6">
-                            <label class="form-label small fw-semibold">Type</label>
-                            <select name="maintenance_type" class="form-select form-select-sm" required>
-                              @foreach($maintenanceTypes as $k => $v)
-                                <option value="{{ $k }}" {{ $pm->maintenance_type == $k ? 'selected' : '' }}>{{ $v }}</option>
-                              @endforeach
-                            </select>
-                          </div>
-                          <div class="col-6">
-                            <label class="form-label small fw-semibold">Frequency (Days)</label>
-                            <input type="number" name="frequency_days" class="form-control form-control-sm" value="{{ $pm->frequency_days }}" min="1" required>
-                          </div>
-                        </div>
-                        <div class="row g-2 mb-2">
-                          <div class="col-6">
-                            <label class="form-label small fw-semibold">Next Due Date</label>
-                            <input type="date" name="next_due_date" class="form-control form-control-sm" value="{{ optional($pm->next_due_date)->format('Y-m-d') }}" required>
-                          </div>
-                          <div class="col-6">
-                            <label class="form-label small fw-semibold">Alert Days Before</label>
-                            <input type="number" name="reminder_days_before" class="form-control form-control-sm" value="{{ $pm->reminder_days_before }}">
-                          </div>
-                        </div>
-                        <div class="row g-2 mb-2">
-                          <div class="col-6">
-                            <label class="form-label small fw-semibold">Vendor Name</label>
-                            <input type="text" name="vendor_name" class="form-control form-control-sm" value="{{ $pm->vendor_name }}">
-                          </div>
-                          <div class="col-6">
-                            <label class="form-label small fw-semibold">Vendor Phone</label>
-                            <input type="text" name="vendor_phone" class="form-control form-control-sm" value="{{ $pm->vendor_phone }}">
-                          </div>
-                        </div>
-                        <div class="row g-2">
-                          <div class="col-6">
-                            <label class="form-label small fw-semibold">Assign Staff</label>
-                            <select name="assigned_to" class="form-select form-select-sm">
-                              <option value="">-- Optional --</option>
-                              @foreach($staffUsers as $staff)
-                                <option value="{{ $staff->id }}" {{ $pm->assigned_to == $staff->id ? 'selected' : '' }}>{{ $staff->name }}</option>
-                              @endforeach
-                            </select>
-                          </div>
-                          <div class="col-6">
-                            <label class="form-label small fw-semibold">Estimated Cost (₹)</label>
-                            <input type="number" step="0.01" name="estimated_cost" class="form-control form-control-sm" value="{{ $pm->estimated_cost }}">
-                          </div>
-                        </div>
-                      </div>
-                      <div class="modal-footer">
-                        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary btn-sm">Update Schedule</button>
-                      </div>
-                    </form>
-                  </div>
-                </div>
-
-                <div class="modal fade" id="completePmModal{{ $pm->id }}" tabindex="-1">
-                  <div class="modal-dialog">
-                    <form method="POST" action="{{ route($routePrefix . '.pm.complete', $pm->id) }}" class="modal-content">
-                      @csrf
-                      <div class="modal-header">
-                        <h6 class="modal-title fw-bold">Complete Service: {{ $pm->title }}</h6>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                      </div>
-                      <div class="modal-body">
-                        <div class="mb-3">
-                          <label class="form-label small fw-semibold">Service Date</label>
-                          <input type="date" name="service_date" class="form-control" value="{{ now()->format('Y-m-d') }}" required>
-                        </div>
-                        <div class="mb-3">
-                          <label class="form-label small fw-semibold">Actual Cost (₹)</label>
-                          <input type="number" step="0.01" name="actual_cost" class="form-control" value="{{ $pm->estimated_cost }}">
-                        </div>
-                        <div class="mb-3">
-                          <label class="form-label small fw-semibold">Service Notes</label>
-                          <textarea name="notes" rows="2" class="form-control" placeholder="Work done, oil/filter changed, vendor engineer name..."></textarea>
-                        </div>
-                        <div class="form-check">
-                          <input type="checkbox" name="log_work_order" value="1" class="form-check-input" id="logWo{{ $pm->id }}" checked>
-                          <label class="form-check-label small" for="logWo{{ $pm->id }}">Record completed Work Order for expense ledger</label>
-                        </div>
-                      </div>
-                      <div class="modal-footer">
-                        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-success btn-sm">Complete & Advance Next Due Date</button>
-                      </div>
-                    </form>
-                  </div>
-                </div>
               @empty
                 <tr><td colspan="6" class="text-center py-5 text-muted">No preventive maintenance schedules created yet.</td></tr>
               @endforelse
@@ -290,5 +222,125 @@
       </div>
     </div>
   </div>
+
+  @foreach($schedules as $pm)
+    {{-- Edit PM Modal --}}
+    <div class="modal fade" id="editPmModal{{ $pm->id }}" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-white">
+          <form method="POST" action="{{ route($routePrefix . '.pm.update', $pm->id) }}">
+            @csrf @method('PUT')
+            <div class="modal-header">
+              <h6 class="modal-title fw-bold">Edit PM Schedule: {{ $pm->title }}</h6>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div class="mb-2">
+                <label class="form-label small fw-semibold">Asset</label>
+                <select name="asset_id" class="form-select form-select-sm" required>
+                  @foreach($assets as $ast)
+                    <option value="{{ $ast->id }}" {{ $pm->asset_id == $ast->id ? 'selected' : '' }}>{{ $ast->name }}</option>
+                  @endforeach
+                </select>
+              </div>
+              <div class="mb-2">
+                <label class="form-label small fw-semibold">Task Title</label>
+                <input type="text" name="title" class="form-control form-control-sm" value="{{ $pm->title }}" required>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Type</label>
+                  <select name="maintenance_type" class="form-select form-select-sm" required>
+                    @foreach($maintenanceTypes as $k => $v)
+                      <option value="{{ $k }}" {{ $pm->maintenance_type == $k ? 'selected' : '' }}>{{ $v }}</option>
+                    @endforeach
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Frequency (Days)</label>
+                  <input type="number" name="frequency_days" class="form-control form-control-sm" value="{{ $pm->frequency_days }}" min="1" required>
+                </div>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Next Due Date</label>
+                  <input type="date" name="next_due_date" class="form-control form-control-sm" value="{{ optional($pm->next_due_date)->format('Y-m-d') }}" required>
+                </div>
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Alert Days Before</label>
+                  <input type="number" name="reminder_days_before" class="form-control form-control-sm" value="{{ $pm->reminder_days_before }}">
+                </div>
+              </div>
+              <div class="row g-2 mb-2">
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Vendor Name</label>
+                  <input type="text" name="vendor_name" class="form-control form-control-sm" value="{{ $pm->vendor_name }}">
+                </div>
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Vendor Phone</label>
+                  <input type="text" name="vendor_phone" class="form-control form-control-sm" value="{{ $pm->vendor_phone }}">
+                </div>
+              </div>
+              <div class="row g-2">
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Assign Staff</label>
+                  <select name="assigned_to" class="form-select form-select-sm">
+                    <option value="">-- Optional --</option>
+                    @foreach($staffUsers as $staff)
+                      <option value="{{ $staff->id }}" {{ $pm->assigned_to == $staff->id ? 'selected' : '' }}>{{ $staff->name }}</option>
+                    @endforeach
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label small fw-semibold">Estimated Cost (₹)</label>
+                  <input type="number" step="0.01" name="estimated_cost" class="form-control form-control-sm" value="{{ $pm->estimated_cost }}">
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-primary btn-sm">Update Schedule</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="completePmModal{{ $pm->id }}" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-white">
+          <form method="POST" action="{{ route($routePrefix . '.pm.complete', $pm->id) }}">
+            @csrf
+            <div class="modal-header">
+              <h6 class="modal-title fw-bold">Complete Service: {{ $pm->title }}</h6>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">Service Date</label>
+                <input type="date" name="service_date" class="form-control" value="{{ now()->format('Y-m-d') }}" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">Actual Cost (₹)</label>
+                <input type="number" step="0.01" name="actual_cost" class="form-control" value="{{ $pm->estimated_cost }}">
+              </div>
+              <div class="mb-3">
+                <label class="form-label small fw-semibold">Service Notes</label>
+                <textarea name="notes" rows="2" class="form-control" placeholder="Work done, oil/filter changed, vendor engineer name..."></textarea>
+              </div>
+              <div class="form-check">
+                <input type="checkbox" name="log_work_order" value="1" class="form-check-input" id="logWo{{ $pm->id }}" checked>
+                <label class="form-check-label small" for="logWo{{ $pm->id }}">Record completed Work Order for expense ledger</label>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-success btn-sm">Complete & Advance Next Due Date</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  @endforeach
 </div>
 @endsection

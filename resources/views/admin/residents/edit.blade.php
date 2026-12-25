@@ -174,5 +174,9 @@
             <a href="{{ route('residents.index', $user->id) }}" class="btn btn-outline-secondary">Cancel</a>
         </div>
     </form>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 @endsection
